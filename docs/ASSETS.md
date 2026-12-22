@@ -1,0 +1,37 @@
+# Regenerating assets
+
+The inscription textures and the two statue models are generated files, committed under `public/`. You only need this page to change them. The inputs live in `refs/`, which is local-only and not in git.
+
+## Inscriptions: `tools/inscribe.py`
+
+Rectifies reference photos, isolates the gilded characters, and composites them on clean stone. Output goes to `public/inscriptions/*.png`.
+
+- Needs Python 3 with Pillow, numpy and scipy; the stele job also needs opencv-python-headless. Install them in a virtual environment, not system-wide.
+- `python3 tools/inscribe.py` rebuilds everything; `python3 tools/inscribe.py stele,tiandi` rebuilds only the named jobs (`boai`, `tianxia`, `minquan`, `minsheng`, `minzu`, `tiandi`, `haoqi`, `tombseal`, `stele`).
+- Inputs are in `refs/hires/` (for example `stele-detail.jpg`, `hall.jpg`, `tiandi-front.jpg`, `haoqi-huanghuagang-2013.jpg`) and the hand-traced outlines in `tools/lettering/`; `tools/lettering/seal/` holds the public-domain small-seal glyphs for `tombseal` (rasterised with ImageMagick).
+- The stele is rectified with a 4-point homography; the straight panel edges and their measured coefficients are written in the script.
+- `cleanStone` in `src/heritage/text.ts` runs in the browser afterwards to smooth the stone around the lettering.
+
+## Statues: `tools/statues/`
+
+Blender 5.x, headless. The two scripts are independent:
+
+```sh
+blender -b --python tools/statues/seated_hf.py
+blender -b --python tools/statues/recumbent_hf.py
+```
+
+| Script | Reads | Writes |
+|---|---|---|
+| `seated_hf.py` | `refs/hf/seated_hunyuan.glb` (Hunyuan3D-2 body and throne) and `refs/hf/seated_scan.glb` (head) | `public/models/seated.glb` |
+| `recumbent_hf.py` | `refs/hf/recumbent_hunyuan.glb` (Hunyuan3D-2 body and pillow) and `refs/hf/seated_scan.glb` (head) | `public/models/recumbent.glb` |
+
+Both `refs/hf/*_hunyuan.glb` came from the Hunyuan3D-2 Hugging Face Space (shape only, octree 384, 50 steps, seed 1234). The seated one was fed a front photo cropped from `中山陵祭堂内中山像.jpg` with the flowers painted out; the recumbent one the figure cropped from `孙中山卧像.jpg`. `refs/hf/seated_scan.glb` is the akidai scan with cane, chair and base removed, kept as a fixed intermediate; it is stretched (1.2, 0.8, 1.1), which both scripts undo.
+
+Each script prints its triangle count. Set `PREVIEW_DIR=/some/dir` to also write Workbench preview PNGs there. Other knobs are read from environment variables and are listed in each script's docstring (for example `ZC`, `HS`, `VOX`, `TILT`).
+
+NOTE: use the Workbench render engine only, and always run Blender under a memory cap, for example `systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 blender -b --python ...`. Headless EEVEE renders have exhausted RAM and killed the desktop session. `tools/statues/common.py` already selects Workbench for previews.
+
+## Inputs not in git
+
+`refs/` holds the inscription source photos (`refs/hires`), comparison photos of the site (`refs/zhongshan_refs`) and the generated statue inputs (`refs/hf`). They are kept locally because of size and licensing. Obtain them from the sources in `CREDITS.md`; without them the committed outputs in `public/` still work, and only regeneration is blocked.

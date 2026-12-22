@@ -1,0 +1,27 @@
+# 題字貼圖來源
+
+博愛坊「博愛」與陵門「天下為公」依下列照片描繪筆畫輪廓，向量稿保存在 `tools/lettering/`，再合成暖金字與石底。祭堂「天地正氣」與三民題字以色彩遮罩擷取筆畫，再合成於石底。墓門上方「浩氣長存」為孫中山題黃花岡七十二烈士墓之字，祭堂所刻即沿用此跡；筆畫逐字取自廣州黃花岡牌坊照片，再合成於黑色石楣。墓室內門「孫中山先生之墓」原為張靜江所書篆字，原跡未見照片，改用說文小篆標準字形。直匾周圍的捲邊、斗拱和橫向石飾帶參照 [xiquinhosilva 的祭堂正面照](https://commons.wikimedia.org/wiki/File:Sun_Yat-sen_Mausoleum_-_54400198691.jpg) 估算。碑身正面的徽章、雲紋、刻線與三欄金字共同取自一張透視校正的照片。山形碑座以幾何浮雕重建。各項改作沿用下表所列授權。
+
+| 貼圖 | 來源照片 | 作者 | 授權 |
+|---|---|---|---|
+| boai | [Sun Yat-sen Mausoleum Bo'ai Fang in Nanjing, Jiangsu, China 20170520.jpg](https://commons.wikimedia.org/wiki/File:Sun_Yat-sen_Mausoleum_Bo%27ai_Fang_in_Nanjing%2C_Jiangsu%2C_China_20170520.jpg) | 4084470 0.smil | CC BY 4.0 |
+| tianxia | [Gate of Sun Yat-sen's Mausoleum.jpg](https://commons.wikimedia.org/wiki/File:Gate_of_Sun_Yat-sen%27s_Mausoleum.jpg) | Patrick from Beijing, China | CC BY 2.0 |
+| tiandi | [南京中山陵祭堂2023.8 (1).jpg](https://commons.wikimedia.org/wiki/File:南京中山陵祭堂2023.8_%281%29.jpg) | ScareCriterion12 | CC BY-SA 4.0 |
+| minzu / minsheng / minquan | [中山陵祭堂天地正气三民主义.jpg](https://commons.wikimedia.org/wiki/File:%E4%B8%AD%E5%B1%B1%E9%99%B5%E7%A5%AD%E5%A0%82%E5%A4%A9%E5%9C%B0%E6%AD%A3%E6%B0%94%E4%B8%89%E6%B0%91%E4%B8%BB%E4%B9%89.jpg) | 董辰兴 | CC BY-SA 4.0 |
+| haoqi | [Guangzhou Huanghuagang 2013.12.15 14-08-29.jpg](https://commons.wikimedia.org/wiki/File:Guangzhou_Huanghuagang_2013.12.15_14-08-29.jpg) | Zhangzhugang | CC BY-SA 4.0 |
+| tombseal | 說文小篆字形 [孫](https://commons.wikimedia.org/wiki/File:%E5%AD%AB-seal.svg)、[中](https://commons.wikimedia.org/wiki/File:%E4%B8%AD-seal.svg)、[山](https://commons.wikimedia.org/wiki/File:%E5%B1%B1-seal.svg)、[先](https://commons.wikimedia.org/wiki/File:%E5%85%88-seal.svg)、[生](https://commons.wikimedia.org/wiki/File:%E7%94%9F-seal.svg)、[之](https://commons.wikimedia.org/wiki/File:%E4%B9%8B-seal.svg)、[墓](https://commons.wikimedia.org/wiki/File:%E5%A2%93-seal.svg)-seal.svg | Wikimedia Commons 貢獻者 | 公有領域 |
+| stele | [Sun Yat-Sen Mausoleum Stele.jpg](https://commons.wikimedia.org/wiki/File:Sun_Yat-Sen_Mausoleum_Stele.jpg) | TianHaaWaiGung | CC BY 4.0 |
+
+墓室穹頂的配色參考 [Dome of Sun Yat-sen Mausoleum.jpg](https://commons.wikimedia.org/wiki/File:Dome_of_Sun_Yat-sen_Mausoleum.jpg)（Kimon Berlin, CC BY-SA 2.0）與 [Zhongshanling2120.JPG](https://commons.wikimedia.org/wiki/File:Zhongshanling2120.JPG)（Emcc83, CC BY-SA 3.0）。
+
+## 碑亭
+
+四面拱門、北側石欄及約九公尺的碑高依據[南京地方志的碑亭條目](https://dfz.nanjing.gov.cn/ztzl/njzj/szcs/200806/P020210517585259435810.pdf#page=127)。碑首、山形碑座和拱門的相對比例參照[碑亭正面近照](https://commons.wikimedia.org/wiki/File:Zhongshanling2110.JPG)。各構件厚度與屋架內的淨空依照片估算。
+
+## 祭堂牆上的《建國大綱》
+
+祭堂東西護壁使用《國民政府建國大綱》二十五條與署款，北壁墓門東側為《總理遺囑》，皆以直排楷體（[霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，SIL Open Font License）排出，並非孫中山與胡漢民的原跡。兩牆的分條、留白、遺囑所在的位置與坐像基座的人物淺浮雕均為視覺重建。原文依據[國立國父紀念館中山學術資料庫](https://sunology.yatsen.gov.tw/detail/df21c5a9c1b0cafbfd1c61fa585361a2/)。
+
+## 坐像與卧像
+
+祭堂坐像的身體與寶座以騰訊 [Hunyuan3D-2](https://huggingface.co/spaces/tencent/Hunyuan3D-2)（Tencent Hunyuan Community License）依照片 [中山陵祭堂内中山像.jpg](https://commons.wikimedia.org/wiki/File:中山陵祭堂内中山像.jpg)（作者 董辰兴，CC BY-SA 4.0，Wikimedia Commons；生成前修去照片中的花束）生成，頭部取自 Sketchfab 模型 [Sun Yat Sen Statue](https://sketchfab.com/3d-models/sun-yat-sen-statue-b07f792d725e4a0f99c5f65f9d6f4d6c)（作者 [akidai](https://sketchfab.com/akidai)，CC BY 4.0），並補上鞋子、重新體素化與簡化面數；生成腳本為 `tools/statues/seated_hf.py`。墓室卧像的身體與枕頭同樣以 Hunyuan3D-2 依公有領域照片 [孙中山卧像.jpg](https://commons.wikimedia.org/wiki/File:孙中山卧像.jpg)（Wikimedia Commons）生成，移除底座並改接上述 akidai 掃描模型的頭部（CC BY 4.0）、補上鞋子；生成腳本為 `tools/statues/recumbent_hf.py`。

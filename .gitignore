@@ -1,0 +1,34 @@
+node_modules/
+dist/
+.env*
+*.log
+.DS_Store
+*.tsbuildinfo
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Reference material (photos, generated statue inputs): kept locally, not in git.
+# Sources are recorded in CREDITS.md and refs/queue.json.
+refs/
+
+# Archives, media and 3D binaries
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.mp4
+*.mov
+*.webm
+*.glb
+# runtime statue models served by the page
+!public/models/*.glb
+*.fbx
+*.blend
+*.psd
+
+# Local agent notes
+CLAUDE.md

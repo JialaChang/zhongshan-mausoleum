@@ -1,0 +1,152 @@
+# Architecture
+
+Vite + React 19 + Three.js. The whole monument is generated procedurally at start-up; only the two statues and the inscription textures are loaded from files.
+
+## Layout
+
+```text
+.
+├── index.html, vite.config.ts, tsconfig.json
+├── CLAUDE.md               short notes for coding agents
+├── src
+│   ├── main.tsx              React entry
+│   ├── App.tsx               page chrome (masthead, 目錄, timeline); owns progress (0..1), view and follow
+│   ├── MausoleumScene.tsx    Three.js scene, camera presets and follow shots, lighting, render loop
+│   ├── style.css
+│   ├── ui
+│   │   └── Loader.tsx        paper loading screen driven by real progress
+│   └── heritage
+│       ├── timeline.ts       T (phase start times), STAGES (caption data), year ticks
+│       ├── site.ts           axis layout, landmarks, terrain, trees, steps, walls, tomb road
+│       ├── architecture.ts   BUILD_STEPS: every builder function, in construction order
+│       ├── buildings.ts      hall, tomb chamber, gate, stele pavilion, archway, statue placements
+│       ├── roofs.ts          hip and hip-gable roofs, lean-to eaves, dougong bracket sets
+│       ├── masonry.ts        coursed walls, arched voids, carved arch surrounds
+│       ├── geom.ts           geometry helpers (surface grids, slabs, frames)
+│       ├── materials.ts      procedural surface materials
+│       ├── text.ts           painted and inscribed canvas textures, wall texts, inscription loading
+│       ├── statues.ts        loads the GLB figures, adds them through a second builder
+│       ├── builder.ts        HeritageBuilder
+│       └── jianguo.txt       建國大綱 (Outline of National Reconstruction), carved on the hall walls
+├── public
+│   ├── inscriptions          stele, boai, tianxia, tiandi, minzu, minquan, minsheng, haoqi, tombseal
+│   └── models                seated.glb, recumbent.glb
+├── tools
+│   ├── inscribe.py           builds public/inscriptions from reference photos
+│   ├── lettering             hand-traced outlines (boai, tianxia) and small-seal glyphs (seal/)
+│   └── statues               Blender scripts that build the two GLBs
+├── refs                      local-only reference material, not in git
+└── docs
+```
+
+## Module graph
+
+```mermaid
+flowchart LR
+  App --> Loader
+  App --> MausoleumScene
+  App --> timeline
+  MausoleumScene --> architecture
+  MausoleumScene --> materials
+  MausoleumScene --> text
+  MausoleumScene --> statues
+  MausoleumScene --> timeline
+  MausoleumScene --> HeritageBuilder
+  architecture --> site
+  architecture --> buildings
+  architecture --> timeline
+  buildings --> roofs
+  buildings --> masonry
+  site --> roofs
+  site --> masonry
+  statues --> buildings
+  site --> HeritageBuilder
+  buildings --> HeritageBuilder
+  roofs --> HeritageBuilder
+  masonry --> HeritageBuilder
+  statues --> HeritageBuilder
+  site --> timeline
+  buildings --> timeline
+```
+
+## Data flow
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Scene as MausoleumScene
+  participant B as HeritageBuilder
+  participant GPU as Shader (uBuildProgress)
+  App->>Scene: progress, view, follow
+  Scene->>B: progress.value = progress (each frame)
+  B->>GPU: shared uniform
+  GPU->>GPU: lift or discard each vertex by aBuild
+  Scene-->>App: onLoadProgress(0..1)
+  Scene-->>App: onReady()
+  Scene-->>App: onUserCamera() on first drag or scroll
+```
+
+## Contracts and timeline
+
+```mermaid
+gantt
+  title Three contracts, 1926-1931
+  dateFormat YYYY-MM
+  axisFormat %Y
+  section Part 1
+  Hall, tomb, upper terraces :1926-01, 1929-06
+  section Part 2
+  Steps, platforms, walls :1927-11, 1929-06
+  section Part 3
+  Gate, pavilion, archway, tomb road :1929-08, 1931-12
+```
+
+Calendar dates are mapped onto progress 0..1 piecewise by `ANCHORS` in `timeline.ts`; the state funeral (1 June 1929) falls at 0.68. `T` holds the start of each building phase on the same scale.
+
+## South-to-north axis
+
+```mermaid
+flowchart TB
+  P["Half-moon plaza (s = 0)"] --> B["Boai archway"]
+  B --> M["Tomb road (130 m, shortened)"]
+  M --> G["Gate"]
+  G --> V["Stele pavilion"]
+  V --> F["392 steps, 10 platforms (y rises)"]
+  F --> H["Sacrificial hall"]
+  H --> C["Tomb chamber"]
+```
+
+The positions along `s` and the heights `y` of each landmark are in `LM`; `axisY(s)` interpolates between them.
+
+## HeritageBuilder and the timeline
+
+Every part of the monument (a block, a tile, a step) is added with `builder.add(geometry, material, start, options)` or one of the shape helpers (`box`, `cylinder`, `tube`, `sphere`, ...). `start` is a point on the construction timeline in 0..1.
+
+- `add` bakes the transform into the geometry and writes two per-vertex attributes: `aBuild = (start, duration, lift)` and a vertex colour that carries shade and tint.
+- Parts with the same material are merged into one `BufferGeometry` when `finish(scene)` is called, so the whole site costs a few dozen draw calls.
+- The materials get a small shader patch driven by the uniform `uBuildProgress`. Per vertex, it computes how far the part has progressed and lifts the vertex up from below while it appears. No opacity is used, so unfinished walls never show through.
+- `builder.progress.value` is the shared clock. A second `HeritageBuilder` can be given the same object, which is how the GLB statues, loaded asynchronously, still appear at their scheduled time.
+- `T` in `timeline.ts` follows the three historical contracts (Part 1: hall, tomb, upper steps; Part 2: lower steps and walls; Part 3: gate, pavilion, archway). The order in which `buildArchitecture` calls the builders does not matter; only `start` values do.
+- `App.tsx` advances `progress` with the playback clock described under Cameras and passes it to the scene as a prop.
+
+## Site coordinates
+
+- The axis runs south to north. `s` is the distance from the south rim of the half-moon plaza; world `z = Z0 - s` (so south is +z, `Z0 = 270`). World `y` is height; `x = 0` is the axis.
+- `SEGS` lists the axis in order (plaza, archway steps, tomb road ramp, flights and platforms, hall terrace). Each segment has `s0`, `s1`, `y0`, `y1`, step count and half-width. `axisY(s)` and `zoneHW(s)` interpolate height and width.
+- `LM` holds landmarks `{ s, y }`: `boai`, `gate`, `pavilion`, `hall`, `tomb`, `plaza`. Buildings place themselves with `zOf(LM.x.s)`.
+- The step counts (392 steps, 10 platforms) follow the record; the tomb road is shortened from about 480 m to 130 m.
+- Units are metres, except the stele and statues, whose sizes were fitted to their photographs.
+
+## Cameras
+
+`DetailView` is `overview | boai | gate | stele | stairs | hall | hallInside | tomb`, and `presets()` in `MausoleumScene.tsx` maps each to a camera position and target. `hallInside` and `tomb` are interior presets (`inside: true`): the camera cuts instead of flying, interior lights switch on, and the scroll wheel moves the camera forward or back, clamped to the room.
+
+The follow camera (`follow` prop, on by default) holds one pose per subject, set in `shots()` (partly reusing the presets): hall platforms, hall, lower stairs, gate, pavilion, archway, then the overview. `SUBJECTS` in `timeline.ts` gives each subject's first and last build progress (read from the baked `aBuild` schedule). In the gap between two subjects the camera dwells 1 s on the finished one, flies for 1.2 s with a smoothstep, and arrives 1 s before the next begins, so nothing is built mid-flight. The pose is applied exactly each frame, with no extra smoothing, and scrubbing the timeline moves the camera too. Interior presets are left out so the interior lamps never switch on mid-build. The first drag or scroll (`onUserCamera`) or any view button turns follow off; the 隨工鏡頭 toggle turns it back on.
+
+Playback uses a piecewise-linear clock (`progressAt` / `timeAt`): progress advances at 44 s per unit while something is built and crosses each gap in a fixed 3.2 s, so the full run lasts about 58 seconds. The third contract's buildings are built in sequence, so `architecture.ts` shortens each one's internal schedule by `K3` through `HeritageBuilder.scaled()`.
+
+A URL hash frames a fixed spot: `#cam=px,py,pz,tx,ty,tz` sets the camera position and orbit target in world coordinates, lifts the distance limits, and opens the page finished, paused, with follow off. It is read once on load, so open the link in a new tab. Headless screenshots use the same hash.
+
+## Rendering notes
+
+Shadows come from one directional light with a 4096 map that is re-fitted to the view and re-rendered only when needed. Tone mapping is ACES. The hall and tomb have extra point lights that are on only while the camera is inside.

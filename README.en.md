@@ -1,0 +1,55 @@
+# Sun Yat-sen Mausoleum, Step by Step
+
+[繁體中文](README.md)
+
+![Sacrificial hall](docs/images/hall-exterior.jpg)
+
+The Sun Yat-sen Mausoleum (中山陵) rebuilt in the browser, stone by stone and tile by tile, in the order it was actually built between 1926 and 1931.
+
+## History
+
+Sun Yat-sen died in Beijing in March 1925, wishing to be buried at Purple Mountain in Nanjing. The tomb was chosen by open competition, and the design of Lü Yanzhi (呂彥直), shaped like an alarm bell in plan, won first place. It was built in three contracts from 1926 and finished in 1931; the state funeral, the 奉安大典, was held on 1 June 1929.
+
+The mausoleum climbs its axis in 392 steps and ten platforms:
+
+- **Bo'ai Archway:** inscribed "博愛" (universal love).
+- **Gate:** inscribed "天下為公" (the world belongs to all).
+- **Stele pavilion:** the stele reads "The Kuomintang buried Premier Sun here".
+- **Sacrificial hall:** "天地正氣" over the door, the seated statue inside, and the Outline of National Reconstruction and Sun's Testament carved on the walls.
+- **Tomb chamber:** "浩氣長存" over its door, a domed room holding the recumbent statue.
+
+## About this work
+
+The page animates this construction. You can watch the buildings rise in the order of the three contracts, scrub the timeline, and jump between views of the whole site, the archway, the gate, the stele pavilion, the long stairway and the hall. You can also walk into the hall to see the seated statue, and on into the tomb chamber to see the recumbent figure.
+
+![Inside the hall](docs/images/hall-interior.jpg)
+
+This is an illustrative reconstruction with deliberate simplifications:
+
+- The tomb road is shortened from about 480 m to 130 m so that it can be viewed comfortably.
+- Trees are stylised low-poly shapes, not identified species.
+- The total step count follows the record; some flight splits are estimated.
+- Inscriptions are extracted or traced from photographs, some set in fonts; not all are the original hand.
+- Both statues were generated with AI from photographs and are only illustrative.
+- Dimensions of individual parts are estimated from photographs and local gazetteers.
+
+## Running it
+
+You need Node.js 22.13 or newer and a browser with WebGL2. No API key is required.
+
+```sh
+npm ci
+npm run dev
+npm run build
+npm run preview
+```
+
+## Credits and licence
+
+Sources and licences for the photographs behind the inscriptions, the statue models and other material are listed in [CREDITS.md](CREDITS.md). The statue heads are taken from "Sun Yat Sen Statue" by akidai on Sketchfab, licensed CC BY 4.0.
+
+The code is released under the MIT licence, see [LICENSE](LICENSE). Three.js and the other npm packages keep their own licences.
+
+## For developers
+
+Architecture and asset regeneration are in [docs/](docs/): [ARCHITECTURE.md](docs/ARCHITECTURE.md), [ASSETS.md](docs/ASSETS.md).
