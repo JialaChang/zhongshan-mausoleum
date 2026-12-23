@@ -20,6 +20,8 @@ export type Features = {
   /** Footprint centre (x, dz), angle of its long side from +x, and size; a, w and d are 0 for a point. */
   sites: Record<string, { x: number; dz: number; a: number; w: number; d: number }>;
   paths: Record<string, [number, number][][]>;
+  /** Built-up density per cell (base64 bytes, row-major from (x0, dz0)), 0 off the city. */
+  blocks?: { x0: number; dz0: number; cell: number; nx: number; ny: number; data: string };
 };
 export type Region = { core: Grid; far: Grid; features: Features | null };
 
@@ -103,6 +105,18 @@ export function sample(g: Grid, x: number, dz: number) {
 export function regionY(x: number, dz: number) {
   if (!region) return null;
   return sample(region.core, x, dz) ?? sample(region.far, x, dz);
+}
+
+/** Whether the drawn water covers (x, dz): the ground there lies below a nearby water surface (far grid). */
+export function wet(x: number, dz: number) {
+  const g = region?.far;
+  if (!g) return false;
+  const step = (2 * g.half) / (g.size - 1);
+  const i = Math.round((x + g.half) / step),
+    j = Math.round((dz + g.half) / step);
+  if (i < 0 || j < 0 || i >= g.size || j >= g.size) return false;
+  const level = g.surface[j * g.size + i];
+  return !!level && (sample(g, x, dz) ?? Infinity) < level + 0.3;
 }
 
 /** Whether (x, dz) lies on one of the roads, `pad` metres beyond its edge included (keeps trees off them). */

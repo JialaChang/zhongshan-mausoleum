@@ -34,6 +34,7 @@ export const PLACE_GROUPS = [
   {
     name: "城垣",
     places: [
+      ["cityview", "眺望城區"],
       ["zhongshanmen", "中山門"],
       ["yijiangmen", "挹江門"],
     ],

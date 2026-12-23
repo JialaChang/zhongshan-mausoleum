@@ -48,6 +48,13 @@ function presets(): Record<DetailView, Preset> {
     overview: { target: ov, position: ov.clone().add(V(-170, 265, 330)) },
     // The south slope of Zijin Mountain from over the plain: 明孝陵 to the west, 靈谷寺 to the east.
     park: { target: V(-150, 20, hz + 640), position: V(-300, 1050, hz + 2950), maxD: 3400 },
+    // From the hall terrace south-west over 明孝陵 and the wall to the city, 5–9 km off.
+    cityview: {
+      target: V(-390, 77, hz + 128),
+      position: V(0, 82, hz + 36),
+      minD: 100,
+      maxD: 900,
+    },
     boai: {
       target: V(0, LM.boai.y + 6, zOf(LM.boai.s)),
       position: V(-13, LM.boai.y + 3.5, zOf(LM.boai.s) + 27),

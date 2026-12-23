@@ -18,7 +18,7 @@ Writes `public/terrain/` (`core.png`, `far.png`, their `-water.png` surfaces and
 
 ## City wall and roads: `tools/features.py`
 
-Writes `public/terrain/features.json`: the wall's centre line, the two gates on it, the 1929 road centre lines, and the footprints (`SITES`) and lines (`PATHS`) of the buildings round Zijin Mountain, in the same (x, dz) frame as the terrain (it reuses `terrain.py`). Needs numpy, scipy, Pillow and scikit-image. It downloads the OSM wall, gate and road ways into `refs/dem/` on the first run. The wall is traced as one ring: the mapped ways and the estimated `FILLS` are drawn as a band, the city inside is filled and the band's centre traced. `PLAZA_DZ` must match `LM.hall.s` in `site.ts`.
+Writes `public/terrain/features.json`: the wall's centre line, the two gates on it, the 1929–37 road centre lines (`ROADS`: width, year and name of the day), the city's built-up density raster (`blocks`, from the estimated `QUARTERS` and `VOIDS`), and the footprints (`SITES`) and lines (`PATHS`) of the buildings round Zijin Mountain, in the same (x, dz) frame as the terrain (it reuses `terrain.py`). Needs numpy, scipy, Pillow and scikit-image. It downloads the OSM wall, gate and road ways into `refs/dem/` on the first run. The wall is traced as one ring: the mapped ways and the estimated `FILLS` are drawn as a band, the city inside is filled and the band's centre traced. `PLAZA_DZ` must match `LM.hall.s` in `site.ts`.
 
 ## Statues: `tools/statues/`
 

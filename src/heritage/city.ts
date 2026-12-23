@@ -340,7 +340,7 @@ const band = (o0: number, o1: number, h: number): [number, number][] => [
   [o1, ROAD],
 ];
 function section(w: number): Strip[] {
-  if (w < 40)
+  if (w < 18)
     return [
       {
         mat: "road",
@@ -348,6 +348,36 @@ function section(w: number): Strip[] {
           [-w / 2 - 0.8, -0.1],
           [-w / 2, ROAD],
           [w / 2, ROAD],
+          [w / 2 + 0.8, -0.1],
+        ],
+      },
+    ];
+  // The other city roads of 1929–37: a carriageway between 4 m pavements (estimated).
+  const c = w / 2 - 4;
+  if (w < 40)
+    return [
+      {
+        mat: "road",
+        cross: [
+          [-c, ROAD],
+          [c, ROAD],
+        ],
+      },
+      {
+        mat: "paving",
+        cross: [
+          [-w / 2 - 0.8, -0.1],
+          [-w / 2, 0.55],
+          [-c - 0.2, 0.55],
+          [-c, ROAD],
+        ],
+      },
+      {
+        mat: "paving",
+        cross: [
+          [c, ROAD],
+          [c + 0.2, 0.55],
+          [w / 2, 0.55],
           [w / 2 + 0.8, -0.1],
         ],
       },

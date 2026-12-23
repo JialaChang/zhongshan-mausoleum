@@ -7,6 +7,8 @@ Output: public/terrain/features.json
   gates: [{name, s}] distance along the wall (from its first vertex) at which each gate stands
   roads: [{name, w, year, pts}] centre lines with width and opening year
   sites: {key: {x, dz, a, w, d}} centre, the angle of the footprint's long side from scene +x, and its size
+  blocks: {x0, dz0, cell, nx, ny, data} where the city's houses stand: one byte per cell (row-major from
+         (x0, dz0)), the density 0..255; 0 off the built-up city
   paths: {key: [[[x, dz], ...], ...]} lines: the 明孝陵 spirit way, its 寶城 ring, the 音樂台 lawn, 流徽湖
 
 The wall still stands for most of its length; the stretches pulled down after 1949 (south of 水西門 to 中華門,
@@ -23,7 +25,9 @@ import scipy.ndimage as nd
 from PIL import Image, ImageDraw
 from skimage.measure import approximate_polygon, find_contours
 
-from terrain import CACHE, OUT, OVERPASS, axis_frame, fetch, join
+import base64
+
+from terrain import CACHE, OUT, OVERPASS, axis_frame, fetch, join, water_mask
 
 BBOX = "31.947,118.71,32.182,118.987"
 CITY = (31.99, 32.13, 118.72, 118.84)  # lat, lon range of the Ming capital wall
@@ -44,8 +48,20 @@ GATES = {"挹江門": (32.08871, 118.74161), "中山門": (32.04085, 118.82211)}
 # 中山北路 → 中山路 → 中山東路 → 中山門 → 陵園大道, opened for the funeral of 1 June 1929. The city roads were
 # laid out 40 m wide (a 10 m carriageway, 4 m planted islands, 6 m side lanes, 5 m pavements: 現代快報, 2012);
 # today they are split carriageways, merged here into one centre line. The 陵園大道 widths are estimates.
-ROADS = {"中山北路": 40, "中山路": 40, "中山东路": 40, "中山门大街": 16, "陵园路": 12}
-ROAD_NAMES = {"中山北路": "中山北路", "中山路": "中山路", "中山东路": "中山東路", "中山门大街": "陵園大道", "陵园路": "陵園大道"}
+ROADS = {
+    # OSM name: (width m, year opened, name then)
+    "中山北路": (40, 1929.0, "中山北路"), "中山路": (40, 1929.0, "中山路"), "中山东路": (40, 1929.0, "中山東路"),
+    "中山门大街": (16, 1929.0, "陵園大道"), "陵园路": (12, 1929.0, "陵園大道"),
+    # The rest of the city's new roads to 1937, by the year the 首都計畫 records list them (widths estimated).
+    "中山南路": (40, 1931.0, "中正路"), "黄埔路": (18, 1929.5, "黃埔路"), "热河路": (18, 1930.5, "熱河路"),
+    "白下路": (22, 1931.8, "白下路"), "太平南路": (22, 1931.5, "太平路"), "山西路": (18, 1931.5, "山西路"),
+    "中华路": (28, 1932.6, "中華路"), "汉中路": (30, 1932.5, "漢中路"), "建康路": (22, 1934.5, "建康路"),
+    "中央路": (30, 1934.5, "中央路"), "云南路": (18, 1934.5, "雲南路"), "云南北路": (18, 1934.5, "雲南路"),
+    "长江路": (24, 1936.0, "國府路"),
+}
+ROUTE = {"中山北路", "中山路", "中山东路", "中山门大街", "陵园路"}
+# Where a modern road runs on past its 1930s length: 中正路 reached only from 新街口 to 白下路.
+NORTH_OF = {"中山南路": 32.0255}
 ROAD_YEAR = 1929.0
 PLAZA_DZ = 470.9  # the south tip of the half-moon plaza (site.ts: LM.hall.s)
 PX = 5.0  # wall raster, metres per pixel
@@ -184,14 +200,14 @@ def densify(xy, step):
 
 
 def road(name, xy):
-    w = ROADS[name]
+    w, year, then = ROADS[name]
     xy = approximate_polygon(xy, 1.0)
-    return {"name": ROAD_NAMES[name], "w": w, "year": ROAD_YEAR, "pts": np.round(xy, 1).tolist()}
+    return {"name": then, "w": w, "year": year, "pts": np.round(xy, 1).tolist()}
 
 
 def roads(scene):
     names = "|".join(ROADS)
-    els = overpass("roads.json", f'way[highway][name~"^({names})$"]({BBOX});')
+    els = overpass("roads-1937.json", f'way[highway][name~"^({names})$"]({BBOX});')
     out, avenue, outer, split = [], [], [], {}
     for e in els:
         t = e.get("tags", {})
@@ -202,8 +218,13 @@ def roads(scene):
             or t.get("tunnel")
         ):
             continue
-        xy = np.array(scene(*np.array(line(e)).T)).T
         name = t["name"]
+        ll = np.array(line(e))
+        if name not in ROUTE:
+            la, lo = ll.mean(0)
+            if not (CITY[0] < la < CITY[1] and CITY[2] < lo < CITY[3]) or la < NORTH_OF.get(name, 0):
+                continue
+        xy = np.array(scene(*ll.T)).T
         # The 1929 陵園大道 was one carriageway: keep the eastbound one of 中山門大街 (the westbound swings
         # far north outside the gate) and later cut it at the turn to the mausoleum.
         if name == "中山门大街":
@@ -218,11 +239,19 @@ def roads(scene):
             split.setdefault(name, []).append(xy)
         else:
             out.append(road(name, xy))
-    # Of each split pair keep the carriageway that runs along the route (from 挹江門 south and east to 中山門),
-    # moved half way towards the other.
+    # Of each split pair keep the carriageway that runs one way along the road (for the route, from 挹江門 south
+    # and east to 中山門), moved half way towards the other.
     for name, ways in split.items():
-        fwd = [densify(w, 5) for w in ways if (w[-1] - w[0]).sum() > 0]
-        back = [densify(w, 5) for w in ways if (w[-1] - w[0]).sum() <= 0]
+        if name in ROUTE:
+            axis = np.array([1.0, 1.0])
+        else:
+            allp = np.vstack(ways)
+            axis = np.linalg.svd(allp - allp.mean(0))[2][0]
+        fwd = [densify(w, 5) for w in ways if (w[-1] - w[0]) @ axis > 0]
+        back = [densify(w, 5) for w in ways if (w[-1] - w[0]) @ axis <= 0]
+        if not fwd or not back:
+            out += [road(name, w) for w in ways]
+            continue
         for side, other in ((fwd, back), (back, fwd)):
             pool = np.vstack(other)
             for w in side:
@@ -233,10 +262,9 @@ def roads(scene):
                     out.append(road(name, w + np.where(near, (pool[k] - w) / 2, 0)))
                 elif not near.any():
                     out.append(road(name, w[::-1]))  # a stretch mapped one way only
-    # Close the short breaks the cuts leave between pieces of the avenue.
-    city = [r for r in out if r["w"] == 40]
-    for r in city:
-        ends = [q["pts"][-1] for q in city if q is not r]
+    # Close the short breaks the cuts and merges leave between pieces of one road.
+    for r in out:
+        ends = [q["pts"][-1] for q in out if q is not r and q["name"] == r["name"] and q["w"] == r["w"]]
         d = [np.hypot(*np.subtract(r["pts"][0], e)) for e in ends]
         if d and 1 < min(d) < 150:
             r["pts"].insert(0, ends[int(np.argmin(d))])
@@ -309,12 +337,63 @@ def sites_and_paths(scene):
     return sites, paths
 
 
-def main():
+# How closely the 1930s city was built up, by quarter (estimated from maps of the period): densest in the old
+# city south of 白下路 and round 夫子廟 and 門西, thinning north past 新街口 and 鼓樓 to fields and gardens; the
+# 明故宮 ground was ruins and the 1929 airfield. (lat, lon, density 0..1, radius m)
+QUARTERS = [
+    (32.021, 118.788, 1.0, 2000), (32.020, 118.768, 0.9, 1400), (32.036, 118.780, 0.8, 1300),
+    (32.046, 118.786, 0.65, 1100), (32.060, 118.778, 0.45, 1100), (32.085, 118.750, 0.3, 900),
+]
+VOIDS = [(32.040, 118.812, 1000), (32.072, 118.796, 500)]  # 明故宮 and its airfield; 北極閣 and 雞鳴寺
+BASE = 0.08
+CELL = 30.0
+
+
+def blocks(real, wall_xy, rs):
+    lo, hi = wall_xy.min(0) - CELL, wall_xy.max(0) + CELL
+    nx, ny = (int(v) for v in np.ceil((hi - lo) / CELL))
+    to_px = lambda x, z: ((x - lo[0]) / CELL, (z - lo[1]) / CELL)  # noqa: E731
+    inside = Image.new("L", (nx, ny), 0)
+    ImageDraw.Draw(inside).polygon([to_px(*p) for p in wall_xy], fill=255)
+    keep = np.asarray(inside) > 0
+    # Not on the roads, which the houses face; not in the water.
+    road = Image.new("L", (nx, ny), 0)
+    d = ImageDraw.Draw(road)
+    for r in rs:
+        d.line([to_px(*p) for p in r["pts"]], fill=255, width=max(1, round((r["w"] + 4) / CELL)))
+    keep &= np.asarray(road) == 0
     _, scene = axis_frame()
+
+    def ll_px(lat, lon):
+        x, z = scene(lat, lon)
+        return to_px(float(x), float(z))
+
+    keep &= ~water_mask((ny, nx), ll_px)
+    keep = nd.binary_erosion(keep, iterations=1)  # a margin inside the wall
+    xs = lo[0] + (np.arange(nx) + 0.5) * CELL
+    zs = lo[1] + (np.arange(ny) + 0.5) * CELL
+    X, Z = np.meshgrid(xs, zs)
+    lat, lon = real(X, Z)
+    m_lat, m_lon = 111_000.0, 111_000.0 * np.cos(np.radians(32.05))
+    dist = lambda a, b: np.hypot((lat - a) * m_lat, (lon - b) * m_lon)  # noqa: E731
+    dens = np.full(X.shape, BASE)
+    for a, b, w, r in QUARTERS:
+        dens = np.maximum(dens, w * np.exp(-((dist(a, b) / r) ** 2)))
+    for a, b, r in VOIDS:
+        dens *= 1 - 0.9 * np.exp(-((dist(a, b) / r) ** 2))
+    data = np.where(keep, np.clip(dens * 255, 1, 255), 0).astype(np.uint8)
+    print(f"blocks: {nx} x {ny} cells, {(data > 0).sum()} built")
+    return {"x0": round(float(lo[0]), 1), "dz0": round(float(lo[1]), 1), "cell": CELL, "nx": nx, "ny": ny,
+            "data": base64.b64encode(data.tobytes()).decode()}
+
+
+def main():
+    real, scene = axis_frame()
     xy = np.round(wall(scene), 1)
     rs = roads(scene)
     sites, paths = sites_and_paths(scene)
-    data = {"wall": xy.tolist(), "gates": gates(scene, xy, rs), "roads": rs, "sites": sites, "paths": paths}
+    data = {"wall": xy.tolist(), "gates": gates(scene, xy, rs), "roads": rs, "sites": sites, "paths": paths,
+            "blocks": blocks(real, xy, rs)}
     (OUT / "features.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 

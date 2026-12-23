@@ -31,6 +31,7 @@ This is an illustrative reconstruction with deliberate simplifications:
 - The surrounding Zijin Mountain and Nanjing follow measured elevation and fade into haze; water outlines are modern, and the city itself is not rebuilt.
 - The Ming city wall and the 中山大道 are traced from modern maps; the demolished stretches of wall are estimated.
 - 明孝陵, 靈谷寺 and the other park buildings are massing models placed from modern maps; some sizes come from sources and the rest are estimated. 流徽湖 is missing, since the elevation data has no lake in it.
+- The city roads appear by the year they opened, most widths estimated; the houses inside the wall are generated grey-roofed masses by an estimated density, for the distant view, not the real street blocks.
 - The total step count follows the record; some flight splits are estimated.
 - Inscriptions are extracted or traced from photographs, some set in fonts; not all are the original hand.
 - Both statues were generated with AI from photographs and are only illustrative.

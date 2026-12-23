@@ -35,6 +35,10 @@
 明城牆的走向與挹江門、中山門的位置，以及中山北路、中山路、中山東路、陵園路的路線，取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）。一九四九年後拆除的兩段（水西門以南至中華門、東水關經通濟門至光華門）沿護城河內側與城門舊址補繪，屬推估。城牆高度與斷面取平均值，陵園大道的寬度與它進入半月形廣場的末段亦為推估。兩座城門都依一九二八至二九年改建的中山門：中拱寬十公尺、高十點五公尺，兩側拱寬八公尺、高九點五公尺，拱墩厚三公尺，進深十五公尺（據[南京城牆官網](https://njcitywall.com/Article/jingqufuwu/fuguishanzhilanqijieduan/jingdi/2016/1013/326.html)與[百度百科](https://baike.baidu.com/item/%E4%B8%AD%E5%B1%B1%E9%97%A8/70)）；挹江門的實際尺寸不同，兩端墩寬亦為推估。陵園大道出中山門後只保留一條車道，略去現代分岔。城內中山大道寬四十公尺：中為十公尺快車道，兩側各為四公尺游憩島、六公尺慢車道、五公尺人行道（據[現代快報報導，2012](https://news.sina.com.cn/o/2012-10-31/031925474662.shtml)）；今日的雙向分隔車道合併為一條中線。描繪腳本為 `tools/features.py`。
 
 
+## 城內道路與民居
+
+一九二九至三七年間新闢的城內道路（中正路、中華路、漢中路、白下路、太平路、建康路、中央路、國府路、雲南路、山西路、熱河路、黃埔路）取今日同線道路的 [OpenStreetMap](https://www.openstreetmap.org/copyright) 路線（ODbL）；開闢年份依[首都計畫詞條](https://zh.wikipedia.org/zh-tw/%E9%A6%96%E9%83%BD%E8%AE%A1%E5%88%92)所列逐年築路紀錄，另參[中華路](https://zh.wikipedia.org/zh-tw/%E4%B8%AD%E5%8D%8E%E8%B7%AF_(%E5%8D%97%E4%BA%AC))、[中央路](https://zh.wikipedia.org/zh-tw/%E4%B8%AD%E5%A4%AE%E8%B7%AF_(%E5%8D%97%E4%BA%AC))、[漢中路](https://zh.wikipedia.org/zh-tw/%E6%B1%89%E4%B8%AD%E8%B7%AF_(%E5%8D%97%E4%BA%AC))詞條與[中新網：長江路](https://www.chinanews.com.cn/cul/2013/02-07/4556948.shtml)；月份與路寬（十八至三十公尺）、中正路當時的南端均為推估。城內民居為程式生成的體量：分布密度（城南最密、往北漸疏，明故宮與機場一帶留空）依當時地圖大致推估，房屋大小、高度與朝向皆為隨機推估，並非實際街廓。
+
 ## 明孝陵、靈谷寺與陵園建築
 
 各建築的位置與平面輪廓取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）；光華亭與藏經樓在地圖上沒有標示，位置為推估。各建築只做體量，屋瓦顏色、牆色與未列出的尺寸皆為推估。

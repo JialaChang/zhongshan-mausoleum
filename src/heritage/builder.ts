@@ -48,6 +48,12 @@ export class HeritageBuilder {
   private depths: THREE.MeshDepthMaterial[] = [];
   pieces = 0;
   private rescale: { origin: number; k: number } | null = null;
+  private instanced: {
+    geo: THREE.BufferGeometry;
+    material: string;
+    matrices: THREE.Matrix4[];
+    colors: THREE.Color[];
+  }[] = [];
   constructor(
     readonly materials: Record<string, THREE.MeshStandardMaterial>,
     readonly progress: { value: number } = { value: 0 },
@@ -107,6 +113,23 @@ export class HeritageBuilder {
     if (!this.batches.has(material)) this.batches.set(material, []);
     this.batches.get(material)!.push(g);
     this.pieces++;
+  }
+  /** Many copies of one geometry, standing from the start (start -1), drawn as one InstancedMesh; for the city's
+   * houses, too many to merge. The geometry is taken over. */
+  instances(
+    geo: THREE.BufferGeometry,
+    material: string,
+    matrices: THREE.Matrix4[],
+    colors: THREE.Color[],
+  ) {
+    if (!this.materials[material]) throw new Error("unknown material " + material);
+    const n = geo.getAttribute("position").count,
+      schedule = new Float32Array(n * 3),
+      white = new Float32Array(n * 3).fill(1);
+    for (let i = 0; i < n; i++) [schedule[i * 3], schedule[i * 3 + 1]] = [-1, 0.013];
+    geo.setAttribute("aBuild", new THREE.BufferAttribute(schedule, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(white, 3));
+    this.instanced.push({ geo, material, matrices, colors });
   }
   geo(key: string, fn: () => THREE.BufferGeometry) {
     if (!this.cache.has(key)) this.cache.set(key, fn());
@@ -240,6 +263,22 @@ export class HeritageBuilder {
       this.meshes.push(mesh);
       scene.add(mesh);
     }
+    for (const { geo, material, matrices, colors } of this.instanced) {
+      if (!matrices.length) continue;
+      const m = this.materials[material];
+      inject(m);
+      const mesh = new THREE.InstancedMesh(geo, m, matrices.length);
+      matrices.forEach((x, i) => {
+        mesh.setMatrixAt(i, x);
+        mesh.setColorAt(i, colors[i]);
+      });
+      mesh.computeBoundingSphere();
+      mesh.name = `heritage-instanced-${material}`;
+      mesh.receiveShadow = true;
+      this.meshes.push(mesh);
+      scene.add(mesh);
+    }
+    this.instanced = [];
     this.cache.forEach((g) => g.dispose());
     this.cache.clear();
     this.batches.clear();
