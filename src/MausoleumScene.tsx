@@ -6,13 +6,13 @@ import { createHeritageMaterials } from "./heritage/materials";
 import { createTextMaterials } from "./heritage/text";
 import { HeritageBuilder } from "./heritage/builder";
 import { loadStatues, placeStatues } from "./heritage/statues";
-import { axisY, seg } from "./heritage/site";
-import { loadRegion } from "./heritage/region";
+import { axisY, groundY, seg } from "./heritage/site";
+import { getRegion, loadRegion } from "./heritage/region";
+import type { DetailView } from "./places";
 import { BUILD_STEPS, LM, zOf } from "./heritage/architecture";
-import { SHOT_KEYS, shotAt, type ShotKey } from "./heritage/timeline";
+import { SHOT_KEYS, shotAt, toBuild, type ShotKey } from "./heritage/timeline";
 
-export type DetailView =
-  "overview" | "boai" | "gate" | "stele" | "stairs" | "hall" | "hallInside" | "tomb";
+export type { DetailView };
 type Props = {
   progress: number;
   view?: DetailView;
@@ -46,6 +46,8 @@ function presets(): Record<DetailView, Preset> {
   const stairs = seg("f0").s0 - 1;
   return {
     overview: { target: ov, position: ov.clone().add(V(-170, 265, 330)) },
+    // The south slope of Zijin Mountain from over the plain: 明孝陵 to the west, 靈谷寺 to the east.
+    park: { target: V(-150, 20, hz + 640), position: V(-300, 1050, hz + 2950), maxD: 3400 },
     boai: {
       target: V(0, LM.boai.y + 6, zOf(LM.boai.s)),
       position: V(-13, LM.boai.y + 3.5, zOf(LM.boai.s) + 27),
@@ -68,7 +70,92 @@ function presets(): Record<DetailView, Preset> {
     hall: { target: V(0, hy + 11, hz + 11), position: V(0, hy + 4, hz + 58), minD: 4 },
     hallInside: eye(V(0, hy + 2.8, hz + 8.6), V(0, hy + 3.55, hz - 5.2)),
     tomb: eye(V(3.2, hy + 3.4, tz - 0.6), V(0, hy - 0.8, tz - 0.3)),
+    // Filled in by regionPresets() once the region has loaded; the menu is disabled until then.
+    ...Object.fromEntries(
+      (
+        [
+          "yinyuetai",
+          "guanghuating",
+          "meilinggong",
+          "shendao",
+          "sifangcheng",
+          "minglou",
+          "linggu",
+          "zhongshanmen",
+          "yijiangmen",
+        ] as const
+      ).map((k) => [k, { target: ov, position: ov.clone().add(V(-170, 265, 330)) }]),
+    ),
+  } as Record<DetailView, Preset>;
+}
+
+/** Views of the sites round Zijin Mountain and of the two gates, framed from the baked features once the region
+ * has loaded. Each looks at its subject from the south-east, raised. */
+function regionPresets(): Partial<Record<DetailView, Preset>> {
+  const f = getRegion()?.features;
+  if (!f?.sites) return {};
+  const hz = zOf(LM.hall.s),
+    land = (x: number, dz: number) => groundY(x, LM.hall.s - dz);
+  const look = (x: number, dz: number, lift: number, [ox, oy, oz]: [number, number, number]) => {
+    const target = V(x, land(x, dz) + lift, hz + dz);
+    return { target, position: target.clone().add(V(ox, oy, oz)) };
   };
+  const S = f.sites,
+    out: Partial<Record<DetailView, Preset>> = {};
+  const at = (key: string, lift: number, off: [number, number, number]) =>
+    S[key] && look(S[key].x, S[key].dz, lift, off);
+  if (S.yinyuetai) {
+    // From over the lawn's rim, looking south at the stage and its screen wall.
+    const s = S.yinyuetai,
+      cx = s.x - Math.sin(s.a) * (s.d / 2),
+      cz = s.dz + Math.cos(s.a) * (s.d / 2);
+    out.yinyuetai = look(cx, cz, 4, [-12, 32, -78]);
+  }
+  out.guanghuating = at("guanghuating", 6, [26, 14, 34]);
+  out.meilinggong = at("meilinggong", 8, [44, 26, 58]);
+  out.sifangcheng = at("sifangcheng", 6, [40, 24, 52]);
+  out.minglou = at("minglou", 14, [34, 34, 112]);
+  if (S.wuliangdian && S.lingguta) {
+    const a = S.wuliangdian,
+      b = S.lingguta;
+    out.linggu = look((a.x + b.x) / 2, (a.dz + b.dz) / 2, 16, [150, 105, 290]);
+  }
+  // Along 石象路, from its middle towards 四方城, at eye height above the beasts.
+  const loop = f.paths.shendao?.[1];
+  if (loop) {
+    const half = loop.slice(0, Math.ceil(loop.length / 2)),
+      [ax, az] = half[Math.floor(half.length * 0.55)],
+      [bx, bz] = half[0];
+    out.shendao = {
+      position: V(ax, land(ax, az) + 6, hz + az),
+      target: V(bx, land(bx, bz) + 3, hz + bz),
+    };
+  }
+  // The gates: the passage road through each runs 45 m either side of it. Look from outside the city.
+  const ring = f.wall,
+    mid = ring.reduce((m, [x, z]) => [m[0] + x / ring.length, m[1] + z / ring.length], [0, 0]);
+  const passages = f.roads
+    .filter((r) => r.pts.length === 2 && r.w === 28)
+    .sort((p, q) => p.pts[0][0] - q.pts[0][0]);
+  passages.forEach((r, i) => {
+    const [[ax, az], [bx, bz]] = r.pts,
+      cx = (ax + bx) / 2,
+      cz = (az + bz) / 2;
+    const [ox, oz] =
+      Math.hypot(ax - mid[0], az - mid[1]) > Math.hypot(bx - mid[0], bz - mid[1])
+        ? [ax - cx, az - cz]
+        : [bx - cx, bz - cz];
+    const l = Math.hypot(ox, oz);
+    const ux = ox / l,
+      uz = oz / l;
+    // Out from the face and to one side, so the arches read in depth.
+    out[i === 0 ? "yijiangmen" : "zhongshanmen"] = look(cx, cz, 7, [
+      ux * 85 - uz * 45,
+      16,
+      uz * 85 + ux * 45,
+    ]);
+  });
+  return out;
 }
 
 type Shot = { position: THREE.Vector3; target: THREE.Vector3 };
@@ -90,6 +177,7 @@ function shots(P: Record<DetailView, Preset>): Shot[] {
     },
     boai: { position: V(-16, LM.boai.y + 7, bz + 40), target: V(0, LM.boai.y + 7, bz) },
     overview: P.overview,
+    park: P.park,
   };
   return SHOT_KEYS.map((k) => poses[k]);
 }
@@ -221,7 +309,7 @@ export default function MausoleumScene({
       const offset = p.position.clone().sub(p.target);
       controls.maxPolarAngle = Math.max(Math.PI * 0.52, offset.angleTo(camera.up) + 0.02);
     };
-    const clock = { value: progressRef.current };
+    const clock = { value: toBuild(progressRef.current) };
     const track = shots(P);
     const pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
     let materialKit: ReturnType<typeof createHeritageMaterials> | null = null,
@@ -358,7 +446,7 @@ export default function MausoleumScene({
       const frameSeconds = (now - lastNow) / 1000;
       const dt = Math.min(frameSeconds, 0.1);
       lastNow = now;
-      clock.value = progressRef.current;
+      clock.value = toBuild(progressRef.current);
       if (lastView !== viewRef.current) {
         const from = P[lastView];
         lastView = viewRef.current;
@@ -514,6 +602,7 @@ export default function MausoleumScene({
       if (cancelled) return;
       await loadRegion(import.meta.env.BASE_URL);
       if (cancelled) return;
+      Object.assign(P, regionPresets());
       materialKit = createHeritageMaterials(renderer);
       let imagesDone = () => {};
       const imagesLoaded = new Promise<void>((r) => (imagesDone = r));

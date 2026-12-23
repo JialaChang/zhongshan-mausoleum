@@ -32,7 +32,7 @@ const MERLON_REACH = 300,
   MERLON_STEP = 3.2;
 
 /** Points at most `step` apart along a polyline. */
-function densify(pts: V2[], step: number): V2[] {
+export function densify(pts: V2[], step: number): V2[] {
   const out: V2[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i],
@@ -55,7 +55,7 @@ function tangents(pts: V2[]): V2[] {
 }
 
 /** An indexed mesh whose triangles are turned so that vertex `up` faces upwards. */
-function addMesh(
+export function addMesh(
   b: HeritageBuilder,
   pos: number[],
   uv: number[],
@@ -328,38 +328,106 @@ function gateMass(b: HeritageBuilder, [x, z]: V2, [tx, tz]: V2, top: number) {
   }
 }
 
+/** Cross-sections, as (offset from the centre line, height above ground) across each surface. Every one meets
+ * its neighbour at road level and the outermost slopes down into the ground, so no edge shows a gap. */
+type Strip = { mat: string; cross: [number, number][] };
+const ROAD = 0.4;
+/** A raised band from o0 to o1, with sloping kerbs. */
+const band = (o0: number, o1: number, h: number): [number, number][] => [
+  [o0, ROAD],
+  [o0 + 0.2, h],
+  [o1 - 0.2, h],
+  [o1, ROAD],
+];
+function section(w: number): Strip[] {
+  if (w < 40)
+    return [
+      {
+        mat: "road",
+        cross: [
+          [-w / 2 - 0.8, -0.1],
+          [-w / 2, ROAD],
+          [w / 2, ROAD],
+          [w / 2 + 0.8, -0.1],
+        ],
+      },
+    ];
+  // The 1929 city avenue, 40 m: a 10 m carriageway, planted 4 m islands, 6 m side lanes and 5 m pavements.
+  // The road surfaces stop at the islands' kerbs: drawn under them, the road's depth offset would hide them.
+  return [
+    {
+      mat: "road",
+      cross: [
+        [-15, ROAD],
+        [-9, ROAD],
+      ],
+    },
+    {
+      mat: "road",
+      cross: [
+        [-5, ROAD],
+        [5, ROAD],
+      ],
+    },
+    {
+      mat: "road",
+      cross: [
+        [9, ROAD],
+        [15, ROAD],
+      ],
+    },
+    { mat: "lawn", cross: band(-9, -5, 0.65) },
+    { mat: "lawn", cross: band(5, 9, 0.65) },
+    {
+      mat: "paving",
+      cross: [
+        [-20.8, -0.1],
+        [-20, 0.55],
+        [-15.2, 0.55],
+        [-15, ROAD],
+      ],
+    },
+    {
+      mat: "paving",
+      cross: [
+        [15, ROAD],
+        [15.2, 0.55],
+        [20, 0.55],
+        [20.8, -0.1],
+      ],
+    },
+  ];
+}
+
 /** The 中山大道 ribbons, draped on the ground and laid in the year before they opened. */
 function roads(b: HeritageBuilder, f: Features) {
   for (const r of f.roads) {
     const pts = densify(r.pts, 8),
       tan = tangents(pts);
-    const pos: number[] = [],
-      uv: number[] = [],
-      idx: number[] = [];
-    let along = 0;
-    pts.forEach(([x, z], i) => {
-      if (i) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
-      const [tx, tz] = tan[i];
-      // The carriageway and a sloping verge each side down into the ground, so no dark edge shows under it.
-      for (const [o, dy] of [
-        [-r.w / 2 - 0.8, -0.1],
-        [-r.w / 2, 0.4],
-        [r.w / 2, 0.4],
-        [r.w / 2 + 0.8, -0.1],
-      ]) {
-        const ex = x + tz * o,
-          ez = z - tx * o;
-        pos.push(ex, landY(ex, ez) + dy, hz() + ez);
-        uv.push(o / 40, along / 40);
-      }
-      if (i) {
-        const a = (i - 1) * 4;
-        for (let j = 0; j < 3; j++)
-          idx.push(a + j, a + j + 1, a + j + 4, a + j + 1, a + j + 5, a + j + 4);
-      }
-    });
     const start = progressOfYear(r.year - 0.6);
-    addMesh(b, pos, uv, idx, 0, "road", start, progressOfYear(r.year) - start);
+    for (const { mat, cross } of section(r.w)) {
+      const pos: number[] = [],
+        uv: number[] = [],
+        idx: number[] = [],
+        n = cross.length;
+      let along = 0;
+      pts.forEach(([x, z], i) => {
+        if (i) along += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+        const [tx, tz] = tan[i];
+        for (const [o, dy] of cross) {
+          const ex = x + tz * o,
+            ez = z - tx * o;
+          pos.push(ex, landY(ex, ez) + dy, hz() + ez);
+          uv.push(o / 40, along / 40);
+        }
+        if (i) {
+          const a = (i - 1) * n;
+          for (let j = 0; j < n - 1; j++)
+            idx.push(a + j, a + j + 1, a + j + n, a + j + 1, a + j + n + 1, a + j + n);
+        }
+      });
+      addMesh(b, pos, uv, idx, 0, mat, start, progressOfYear(r.year) - start);
+    }
   }
 }
 

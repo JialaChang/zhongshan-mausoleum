@@ -6,6 +6,8 @@ Output: public/terrain/features.json
   wall:  closed centre line [[x, dz], ...] (x east of the axis, dz south of the hall, metres)
   gates: [{name, s}] distance along the wall (from its first vertex) at which each gate stands
   roads: [{name, w, year, pts}] centre lines with width and opening year
+  sites: {key: {x, dz, a, w, d}} centre, the angle of the footprint's long side from scene +x, and its size
+  paths: {key: [[[x, dz], ...], ...]} lines: the 明孝陵 spirit way, its 寶城 ring, the 音樂台 lawn, 流徽湖
 
 The wall still stands for most of its length; the stretches pulled down after 1949 (south of 水西門 to 中華門,
 and 東水關 by 通濟門 to 光華門) are filled in from the moat and the gate sites (estimated).
@@ -39,9 +41,10 @@ FILLS = [
 ]
 # The two gates on the funeral route, both widened to three arches for it in 1928–29.
 GATES = {"挹江門": (32.08871, 118.74161), "中山門": (32.04085, 118.82211)}
-# 中山北路 → 中山路 → 中山東路 → 中山門 → 陵園大道, opened for the funeral of 1 June 1929. Widths are estimates:
-# the city roads were laid out 40 m between building lines with the carriageway in the middle.
-ROADS = {"中山北路": 24, "中山路": 24, "中山东路": 24, "中山门大街": 16, "陵园路": 12}
+# 中山北路 → 中山路 → 中山東路 → 中山門 → 陵園大道, opened for the funeral of 1 June 1929. The city roads were
+# laid out 40 m wide (a 10 m carriageway, 4 m planted islands, 6 m side lanes, 5 m pavements: 現代快報, 2012);
+# today they are split carriageways, merged here into one centre line. The 陵園大道 widths are estimates.
+ROADS = {"中山北路": 40, "中山路": 40, "中山东路": 40, "中山门大街": 16, "陵园路": 12}
 ROAD_NAMES = {"中山北路": "中山北路", "中山路": "中山路", "中山东路": "中山東路", "中山门大街": "陵園大道", "陵园路": "陵園大道"}
 ROAD_YEAR = 1929.0
 PLAZA_DZ = 470.9  # the south tip of the half-moon plaza (site.ts: LM.hall.s)
@@ -132,7 +135,7 @@ def gates(scene, ring, roads):
         t = (closed[k + 1] - closed[k]) / (acc[k + 1] - acc[k])
         at, normal = closed[k] + t * (gs - acc[k]), np.array([t[1], -t[0]])
         roads[:] = [r2 for r in roads for r2 in through(r, at, normal)]
-        roads.append({"name": roads[-1]["name"], "w": 16, "year": ROAD_YEAR,
+        roads.append({"name": roads[-1]["name"], "w": 28, "year": ROAD_YEAR,
                       "pts": np.round([at - normal * 45, at + normal * 45], 1).tolist()})
     return out
 
@@ -172,8 +175,16 @@ def approach(xy):
     return np.vstack([xy, curve])
 
 
-def road(name, xy, oneway):
-    w = ROADS[name] * (0.55 if oneway else 1)
+def densify(xy, step):
+    out = [xy[0]]
+    for a, c in zip(xy, xy[1:]):
+        k = max(1, int(np.ceil(np.hypot(*(c - a)) / step)))
+        out += [a + (c - a) * j / k for j in range(1, k + 1)]
+    return np.array(out)
+
+
+def road(name, xy):
+    w = ROADS[name]
     xy = approximate_polygon(xy, 1.0)
     return {"name": ROAD_NAMES[name], "w": w, "year": ROAD_YEAR, "pts": np.round(xy, 1).tolist()}
 
@@ -181,7 +192,7 @@ def road(name, xy, oneway):
 def roads(scene):
     names = "|".join(ROADS)
     els = overpass("roads.json", f'way[highway][name~"^({names})$"]({BBOX});')
-    out, avenue, outer = [], [], []
+    out, avenue, outer, split = [], [], [], {}
     for e in els:
         t = e.get("tags", {})
         if (
@@ -203,25 +214,107 @@ def roads(scene):
             if t["highway"] != "service":
                 avenue.append(line(e))
             continue
-        out.append(road(name, xy, t.get("oneway") == "yes"))
+        if t.get("oneway") == "yes":
+            split.setdefault(name, []).append(xy)
+        else:
+            out.append(road(name, xy))
+    # Of each split pair keep the carriageway that runs along the route (from 挹江門 south and east to 中山門),
+    # moved half way towards the other.
+    for name, ways in split.items():
+        fwd = [densify(w, 5) for w in ways if (w[-1] - w[0]).sum() > 0]
+        back = [densify(w, 5) for w in ways if (w[-1] - w[0]).sum() <= 0]
+        for side, other in ((fwd, back), (back, fwd)):
+            pool = np.vstack(other)
+            for w in side:
+                d = np.hypot(*(w[:, None] - pool[None]).transpose(2, 0, 1))
+                k = d.argmin(1)
+                near = (d[np.arange(len(w)), k] < 40)[:, None]
+                if side is fwd:
+                    out.append(road(name, w + np.where(near, (pool[k] - w) / 2, 0)))
+                elif not near.any():
+                    out.append(road(name, w[::-1]))  # a stretch mapped one way only
+    # Close the short breaks the cuts leave between pieces of the avenue.
+    city = [r for r in out if r["w"] == 40]
+    for r in city:
+        ends = [q["pts"][-1] for q in city if q is not r]
+        d = [np.hypot(*np.subtract(r["pts"][0], e)) for e in ends]
+        if d and 1 < min(d) < 150:
+            r["pts"].insert(0, ends[int(np.argmin(d))])
+    out = [r for r in out if np.hypot(*np.diff(r["pts"], axis=0).T).sum() > 25]
     # 陵園路 comes in pieces; joined, it runs on from 中山門大街 to the site.
     (ln,) = join(avenue)
     lingyuan = approach(np.array(scene(*np.array(ln).T)).T)
-    out.append(road("陵园路", lingyuan, False))
+    out.append(road("陵园路", lingyuan))
     # 中山門大街 from the gate to the fork, ending where 陵園路 begins.
     pieces = [np.array(scene(*np.array(ln).T)).T for ln in join(outer)]
     xy = min(pieces, key=lambda p: p[:, 0].min())  # the piece that starts at the gate
     k = int(np.argmin(np.hypot(*(xy - lingyuan[0]).T)))
-    out.append(road("中山门大街", np.vstack([xy[:k], lingyuan[:1]]), False))
+    out.append(road("中山门大街", np.vstack([xy[:k], lingyuan[:1]])))
     print(f"roads: {len(out)} ways, {sum(len(r['pts']) for r in out)} vertices")
     return out
+
+
+# Buildings round Zijin Mountain, by OSM way (footprint) or node (point); a (lat, lon) is an estimate where OSM
+# has nothing: 光華亭 on the knoll east of 流徽湖, 藏經樓 west of 靈谷寺.
+SITES = {
+    "xiamafang": ("n", 8040236605), "dajinmen": ("w", 859643790), "sifangcheng": ("w", 743687352),
+    "wenwufangmen": ("w", 743687351), "steleHall": ("w", 743687350), "xiangdian": ("w", 859643765),
+    "neihongmen": ("w", 1434634313), "minglou": ("w", 380923042), "wuliangdian": ("w", 606870222),
+    "songfengge": ("w", 606870223), "lingguta": ("w", 704448441), "hongshanmen": ("n", 5752825678),
+    "linggusi": ("w", 1088448627), "yinyuetai": ("w", 141915419), "liuhuixie": ("w", 1056198816),
+    "yangzhiting": ("n", 5750575678), "xingjianting": ("n", 11886580907), "meilinggong": ("w", 338667850),
+    "observatory": ("w", 256405122), "yongmulu": ("n", 5755478761), "boai": ("n", 12345226894),
+    "guanghuating": (32.0551, 118.8575), "cangjinglou": (32.0598, 118.8565),
+}
+PATHS = {"shendao": [249355082, 249355083, 52508833], "baocheng": [380923041], "yinyuetai": [141915419],
+         "liuhuihu": [1056198816]}
+
+
+def sites_and_paths(scene):
+    refs = {v for v in SITES.values() if isinstance(v[0], str)} | {("w", i) for v in PATHS.values() for i in v}
+    q = "".join(f"{'node' if t == 'n' else 'way'}({i});" for t, i in sorted(refs))
+    els = {(e["type"][0], e["id"]): e for e in overpass("sites.json", q)}
+    assert set(els) == refs, f"missing OSM elements: {refs - set(els)}"
+
+    def xy(pts):
+        x, z = scene(np.array([p[0] for p in pts]), np.array([p[1] for p in pts]))
+        return np.stack([x, z], 1)
+
+    sites = {}
+    for key, ref in SITES.items():
+        if not isinstance(ref[0], str):
+            (x, z), = xy([ref])
+            sites[key] = {"x": round(float(x), 1), "dz": round(float(z), 1), "a": 0, "w": 0, "d": 0}
+            continue
+        e = els[ref]
+        if ref[0] == "n":
+            (x, z), = xy([(e["lat"], e["lon"])])
+            sites[key] = {"x": round(float(x), 1), "dz": round(float(z), 1), "a": 0, "w": 0, "d": 0}
+            continue
+        p = xy(line(e))[:-1]
+        c = p.mean(0)
+        # The footprint's main axes, and its extent along them.
+        _, _, vt = np.linalg.svd(p - c)
+        u = (p - c) @ vt.T
+        lo, hi = u.min(0), u.max(0)
+        c = c + ((lo + hi) / 2) @ vt
+        a = float(np.arctan2(vt[0, 1], vt[0, 0]))
+        a = (a + np.pi / 2) % np.pi - np.pi / 2
+        sites[key] = {"x": round(float(c[0]), 1), "dz": round(float(c[1]), 1), "a": round(a, 3),
+                      "w": round(float(hi[0] - lo[0]), 1), "d": round(float(hi[1] - lo[1]), 1)}
+    paths = {}
+    for key, ways in PATHS.items():
+        lines = join([line(els[("w", i)]) for i in ways])
+        paths[key] = [np.round(approximate_polygon(xy(p), 0.5), 1).tolist() for p in lines]
+    return sites, paths
 
 
 def main():
     _, scene = axis_frame()
     xy = np.round(wall(scene), 1)
     rs = roads(scene)
-    data = {"wall": xy.tolist(), "gates": gates(scene, xy, rs), "roads": rs}
+    sites, paths = sites_and_paths(scene)
+    data = {"wall": xy.tolist(), "gates": gates(scene, xy, rs), "roads": rs, "sites": sites, "paths": paths}
     (OUT / "features.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 

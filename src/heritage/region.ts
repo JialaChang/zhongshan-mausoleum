@@ -17,6 +17,9 @@ export type Features = {
   /** s: distance along the wall from its first vertex. */
   gates: { name: string; s: number }[];
   roads: { name: string; w: number; year: number; pts: [number, number][] }[];
+  /** Footprint centre (x, dz), angle of its long side from +x, and size; a, w and d are 0 for a point. */
+  sites: Record<string, { x: number; dz: number; a: number; w: number; d: number }>;
+  paths: Record<string, [number, number][][]>;
 };
 export type Region = { core: Grid; far: Grid; features: Features | null };
 
@@ -115,5 +118,25 @@ export function nearRoad(x: number, dz: number, pad: number) {
       if (Math.hypot(x - ax - ex * t, dz - az - ez * t) < reach) return true;
     }
   }
+  return false;
+}
+
+/** Whether (x, dz) lies within a building's footprint or the 明孝陵 spirit way, `pad` metres beyond included. */
+export function nearSite(x: number, dz: number, pad: number) {
+  const f = region?.features;
+  if (!f?.sites) return false;
+  for (const st of Object.values(f.sites)) {
+    const reach = (st.w ? Math.max(st.w, st.d) / 2 : 12) + pad;
+    if (Math.abs(x - st.x) < reach && Math.abs(dz - st.dz) < reach) return true;
+  }
+  for (const line of f.paths.shendao ?? [])
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1],
+        [bx, bz] = line[i];
+      const ex = bx - ax,
+        ez = bz - az,
+        t = Math.max(0, Math.min(1, ((x - ax) * ex + (dz - az) * ez) / (ex * ex + ez * ez || 1)));
+      if (Math.hypot(x - ax - ex * t, dz - az - ez * t) < 9 + pad) return true;
+    }
   return false;
 }

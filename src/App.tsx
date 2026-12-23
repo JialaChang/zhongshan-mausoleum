@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import MausoleumScene, { type DetailView } from "./MausoleumScene";
+import MausoleumScene from "./MausoleumScene";
+import { PLACE_GROUPS, PLACE_LABEL, type DetailView } from "./places";
 import Loader from "./ui/Loader";
 import { DURATION, MARKS, STAGES, YEAR_TICKS, progressAt, timeAt } from "./heritage/timeline";
 
-const VIEWS = [
-  ["overview", "全景"],
-  ["boai", "博愛坊"],
-  ["gate", "陵門"],
-  ["stele", "碑亭"],
-  ["stairs", "長階仰望"],
-  ["hall", "祭堂"],
-  ["hallInside", "祭堂內部"],
-  ["tomb", "墓室"],
-] as const;
+/** Closes the place menu on a press outside it or on Escape. */
+function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [ref, open, close]);
+}
 
 // A #cam=... link frames a fixed spot; show it finished and leave the camera where the link put it.
 const camLink = /^#cam=/.test(location.hash);
@@ -25,6 +34,10 @@ export default function App() {
     [view, setView] = useState<DetailView>("overview"),
     [follow, setFollow] = useState(!camLink);
   const started = useRef(0);
+  const [menu, setMenu] = useState(false),
+    menuRef = useRef<HTMLDivElement>(null),
+    closeMenu = useCallback(() => setMenu(false), []);
+  useDismiss(menuRef, menu, closeMenu);
   const onReady = useCallback(() => {
     started.current = performance.now();
     setReady(true);
@@ -82,18 +95,39 @@ export default function App() {
             onUserCamera={() => setFollow(false)}
             onLoadProgress={setLoaded}
           />
-          <nav className="views" aria-label="觀賞視角">
-            {VIEWS.map(([id, label]) => (
-              <button
-                key={id}
-                disabled={!ready}
-                aria-pressed={view === id && !follow}
-                onClick={() => detail(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+          <div className="places" ref={menuRef}>
+            {menu && (
+              <nav className="places-panel" aria-label="地點">
+                {PLACE_GROUPS.map((g) => (
+                  <section key={g.name}>
+                    <h2>{g.name}</h2>
+                    {g.places.map(([id, label]) => (
+                      <button
+                        key={id}
+                        aria-pressed={view === id && !follow}
+                        onClick={() => {
+                          detail(id);
+                          setMenu(false);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </section>
+                ))}
+              </nav>
+            )}
+            <button
+              className="places-toggle"
+              disabled={!ready}
+              aria-expanded={menu}
+              onClick={() => setMenu(!menu)}
+            >
+              <span>地點</span>
+              {follow ? "隨工鏡頭" : PLACE_LABEL[view]}
+              <i aria-hidden="true">{menu ? "▴" : "▾"}</i>
+            </button>
+          </div>
         </section>
         <aside className="masthead">
           <img

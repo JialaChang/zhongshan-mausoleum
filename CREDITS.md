@@ -32,4 +32,17 @@
 
 ## 明城牆與中山大道
 
-明城牆的走向與挹江門、中山門的位置，以及中山北路、中山路、中山東路、陵園路的路線，取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）。一九四九年後拆除的兩段（水西門以南至中華門、東水關經通濟門至光華門）沿護城河內側與城門舊址補繪，屬推估。城牆高度與斷面取平均值，道路寬度與陵園大道進入半月形廣場的末段亦為推估。兩座城門都依一九二八至二九年改建的中山門：中拱寬十公尺、高十點五公尺，兩側拱寬八公尺、高九點五公尺，拱墩厚三公尺，進深十五公尺（據[南京城牆官網](https://njcitywall.com/Article/jingqufuwu/fuguishanzhilanqijieduan/jingdi/2016/1013/326.html)與[百度百科](https://baike.baidu.com/item/%E4%B8%AD%E5%B1%B1%E9%97%A8/70)）；挹江門的實際尺寸不同，兩端墩寬亦為推估。陵園大道出中山門後只保留一條車道，略去現代分岔。描繪腳本為 `tools/features.py`。
+明城牆的走向與挹江門、中山門的位置，以及中山北路、中山路、中山東路、陵園路的路線，取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）。一九四九年後拆除的兩段（水西門以南至中華門、東水關經通濟門至光華門）沿護城河內側與城門舊址補繪，屬推估。城牆高度與斷面取平均值，陵園大道的寬度與它進入半月形廣場的末段亦為推估。兩座城門都依一九二八至二九年改建的中山門：中拱寬十公尺、高十點五公尺，兩側拱寬八公尺、高九點五公尺，拱墩厚三公尺，進深十五公尺（據[南京城牆官網](https://njcitywall.com/Article/jingqufuwu/fuguishanzhilanqijieduan/jingdi/2016/1013/326.html)與[百度百科](https://baike.baidu.com/item/%E4%B8%AD%E5%B1%B1%E9%97%A8/70)）；挹江門的實際尺寸不同，兩端墩寬亦為推估。陵園大道出中山門後只保留一條車道，略去現代分岔。城內中山大道寬四十公尺：中為十公尺快車道，兩側各為四公尺游憩島、六公尺慢車道、五公尺人行道（據[現代快報報導，2012](https://news.sina.com.cn/o/2012-10-31/031925474662.shtml)）；今日的雙向分隔車道合併為一條中線。描繪腳本為 `tools/features.py`。
+
+
+## 明孝陵、靈谷寺與陵園建築
+
+各建築的位置與平面輪廓取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）；光華亭與藏經樓在地圖上沒有標示，位置為推估。各建築只做體量，屋瓦顏色、牆色與未列出的尺寸皆為推估。
+
+- 光華亭：八角石亭，高十二點二公尺，下層平台邊長二十二公尺，上層十二點六公尺；仰止亭：方形，邊長五公尺，高六點七公尺；行健亭：方形重檐，邊長九點三公尺，高十二公尺；流徽榭：長十四公尺、寬十公尺（據[南京本地寶](https://m.nj.bendibao.com/tour/ly96017_7.shtm)、[網易](https://www.163.com/dy/article/H78BL96B0552Q178.html)等）。
+- 音樂台：半徑約五十公尺的扇形草坪，照壁寬十六點七公尺、高十一點三公尺，一九三二年秋動工、一九三三年八月落成（據[澎湃新聞](https://m.thepaper.cn/newsDetail_forward_32193508)與[南京市中山陵園管理局](https://zschina.nanjing.gov.cn/lyzx/202607/t20260715_5877393.html)）。
+- 靈谷塔：八面九層，約六十公尺，一九三一至三三年（據 [Lonely Planet](https://www.lonelyplanet.com/israel/jerusalem/attractions/mini-israel/a/poi-sig/1237583/361057) 與[攜程](https://gs.ctrip.com/html5/you/sight/9/109925.html)；另一說六十六公尺）。
+- 無梁殿：東西約五十四公尺、南北約三十八公尺、高約二十二公尺，正面五券（尺寸各來源不一，參考 [maigoo](https://m.maigoo.com/citiao/80144.html)）。
+- 美齡宮：一九三一至三四年，主體三層，綠琉璃瓦（據[環球網](https://world.huanqiu.com/article/9CaKrnJRhFp)）。
+- 明孝陵：大金門、四方城與明樓在一八五三年後屋頂已毀，只存牆身；方城約七十五乘三十一公尺、高十六公尺，明樓約三十九乘十八公尺，皆為推估；明樓屋頂毀於太平天國戰火、只存紅牆，以及寶城的範圍，據[揚子晚報](https://news.sina.cn/sa/2008-06-16/detail-ikkntian0694122.d.html)與[新華網](https://news.sina.cn/sa/2003-03-12/detail-ikkntiak7247538.d.html)報導；寶城的走向依地圖。神道石像生的數目與排列依記載，各像大小推估。
+- 流徽湖在高程資料中沒有湖面，因此從缺。

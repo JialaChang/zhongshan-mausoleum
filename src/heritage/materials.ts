@@ -18,7 +18,12 @@ export type SurfaceName =
   | "land"
   | "water"
   | "cityWall"
-  | "road";
+  | "road"
+  | "redWall"
+  | "plaster"
+  | "greenTile"
+  | "yellowTile"
+  | "greyTile";
 
 /** Procedural colour / micro-height / roughness per surface. Deterministic, so reloads do not reshuffle. */
 export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
@@ -44,6 +49,12 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     // Ming city wall brick, weathered grey; the 1929 roads, macadam.
     cityWall: "#8e8a80",
     road: "#b9b19c",
+    // Round Zijin Mountain: the red-washed walls of 明孝陵, stucco, and glazed or plain roof tiles (estimated).
+    redWall: "#8a4636",
+    plaster: "#cdc5b1",
+    greenTile: "#2e5b45",
+    yellowTile: "#b98a2e",
+    greyTile: "#55534f",
   };
   const rough: Partial<Record<SurfaceName, number>> = {
     blueTile: 0.3,
@@ -58,6 +69,10 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     water: 0.3,
     cityWall: 0.95,
     road: 0.97,
+    redWall: 0.93,
+    greenTile: 0.45,
+    yellowTile: 0.45,
+    greyTile: 0.8,
     granite: 0.86,
     lightGranite: 0.84,
   };
@@ -72,7 +87,7 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, size, size);
     const green = name === "lawn" || name === "forest" || name === "hedge";
-    const glaze = name === "blueTile";
+    const glaze = name === "blueTile" || name === "greenTile" || name === "yellowTile";
     for (let i = 0; i < 160; i++) {
       const x = rand() * size,
         y = rand() * size,
