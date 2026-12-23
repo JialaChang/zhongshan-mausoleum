@@ -12,6 +12,10 @@ Rectifies reference photos, isolates the gilded characters, and composites them 
 - The stele is rectified with a 4-point homography; the straight panel edges and their measured coefficients are written in the script.
 - `cleanStone` in `src/heritage/text.ts` runs in the browser afterwards to smooth the stone around the lettering.
 
+## Terrain: `tools/terrain.py`
+
+Writes `public/terrain/` (`core.png`, `far.png`, their `-water.png` surfaces and `meta.json`). Needs Pillow, numpy and scipy. On the first run it downloads AWS Terrain Tiles (terrarium, zoom 13) and the OSM water polygons into `refs/dem/`; later runs reuse that cache. The landmark positions it aligns to (`HALL`, `BOAI`, `HALL_Y`, `GATE_DZ`, `BOAI_DZ`) must match `src/heritage/site.ts` if the site layout changes.
+
 ## Statues: `tools/statues/`
 
 Blender 5.x, headless. The two scripts are independent:
@@ -34,4 +38,4 @@ NOTE: use the Workbench render engine only, and always run Blender under a memor
 
 ## Inputs not in git
 
-`refs/` holds the inscription source photos (`refs/hires`), comparison photos of the site (`refs/zhongshan_refs`) and the generated statue inputs (`refs/hf`). They are kept locally because of size and licensing. Obtain them from the sources in `CREDITS.md`; without them the committed outputs in `public/` still work, and only regeneration is blocked.
+`refs/` holds the inscription source photos (`refs/hires`), the terrain download cache (`refs/dem`), comparison photos of the site (`refs/zhongshan_refs`) and the generated statue inputs (`refs/hf`). They are kept locally because of size and licensing. Obtain them from the sources in `CREDITS.md`; without them the committed outputs in `public/` still work, and only regeneration is blocked.

@@ -25,3 +25,7 @@
 ## 坐像與卧像
 
 祭堂坐像的身體與寶座以騰訊 [Hunyuan3D-2](https://huggingface.co/spaces/tencent/Hunyuan3D-2)（Tencent Hunyuan Community License）依照片 [中山陵祭堂内中山像.jpg](https://commons.wikimedia.org/wiki/File:中山陵祭堂内中山像.jpg)（作者 董辰兴，CC BY-SA 4.0，Wikimedia Commons；生成前修去照片中的花束）生成，頭部取自 Sketchfab 模型 [Sun Yat Sen Statue](https://sketchfab.com/3d-models/sun-yat-sen-statue-b07f792d725e4a0f99c5f65f9d6f4d6c)（作者 [akidai](https://sketchfab.com/akidai)，CC BY 4.0），並補上鞋子、重新體素化與簡化面數；生成腳本為 `tools/statues/seated_hf.py`。墓室卧像的身體與枕頭同樣以 Hunyuan3D-2 依公有領域照片 [孙中山卧像.jpg](https://commons.wikimedia.org/wiki/File:孙中山卧像.jpg)（Wikimedia Commons）生成，移除底座並改接上述 akidai 掃描模型的頭部（CC BY 4.0）、補上鞋子；生成腳本為 `tools/statues/recumbent_hf.py`。
+
+## 紫金山與南京地形
+
+周邊地形的高程取自 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)（Mapzen 整理，此區資料來源為 NASA SRTM，公有領域）；湖泊與長江、秦淮河等河道的輪廓取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL），只保留河流與一九三一年已存在的玄武湖、莫愁湖、前湖、琵琶湖、月牙湖，略去後來興建的水庫。輪廓為現代測繪，與當年略有出入。陵區中軸依 OpenStreetMap 所載博愛坊與祭堂的位置定向；墓道縮短的部分在周邊地形中按比例拉回。烘焙腳本為 `tools/terrain.py`。

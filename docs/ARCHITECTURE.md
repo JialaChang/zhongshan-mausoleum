@@ -18,6 +18,7 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 │   └── heritage
 │       ├── timeline.ts       T (phase start times), STAGES (caption data), year ticks
 │       ├── site.ts           axis layout, landmarks, terrain, trees, steps, walls, tomb road
+│       ├── region.ts         loads the baked Zijin Mountain / Nanjing heightmaps
 │       ├── architecture.ts   BUILD_STEPS: every builder function, in construction order
 │       ├── buildings.ts      hall, tomb chamber, gate, stele pavilion, archway, statue placements
 │       ├── roofs.ts          hip and hip-gable roofs, lean-to eaves, dougong bracket sets
@@ -30,9 +31,11 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 │       └── jianguo.txt       建國大綱 (Outline of National Reconstruction), carved on the hall walls
 ├── public
 │   ├── inscriptions          stele, boai, tianxia, tiandi, minzu, minquan, minsheng, haoqi, tombseal
+│   ├── terrain               core / far heightmaps, water surfaces, meta.json
 │   └── models                seated.glb, recumbent.glb
 ├── tools
 │   ├── inscribe.py           builds public/inscriptions from reference photos
+│   ├── terrain.py            bakes public/terrain from elevation tiles and OSM water
 │   ├── lettering             hand-traced outlines (boai, tianxia) and small-seal glyphs (seal/)
 │   └── statues               Blender scripts that build the two GLBs
 ├── refs                      local-only reference material, not in git
@@ -52,6 +55,8 @@ flowchart LR
   MausoleumScene --> statues
   MausoleumScene --> timeline
   MausoleumScene --> HeritageBuilder
+  MausoleumScene --> region
+  site --> region
   architecture --> site
   architecture --> buildings
   architecture --> timeline
@@ -136,6 +141,15 @@ Every part of the monument (a block, a tile, a step) is added with `builder.add(
 - `LM` holds landmarks `{ s, y }`: `boai`, `gate`, `pavilion`, `hall`, `tomb`, `plaza`. Buildings place themselves with `zOf(LM.x.s)`.
 - The step counts (392 steps, 10 platforms) follow the record; the tomb road is shortened from about 480 m to 130 m.
 - Units are metres, except the stele and statues, whose sizes were fitted to their photographs.
+
+## Regional terrain
+
+Beyond the site the real terrain takes over. `tools/terrain.py` samples elevation (about 16 m) and OSM water into two grids in world coordinates around the hall: `core` (6.4 km square, 25 m) and `far` (24 km square, 125 m). It rotates the samples by the real axis bearing (3.1° west of north, from 博愛坊 to the hall) and stretches the shortened tomb road between the gate and 博愛坊 back to its real length, so the site lines up with the real slope; world `y = ASL - 84`.
+
+- `loadRegion` fetches the grids before the build. Inside the near grid, `groundY` keeps the recorded step and platform heights on the axis; beyond the formal zone it adds the real relief across the axis (the site stands on a spur, with valleys 10–25 m lower on both sides), then blends into `regionY` towards the grid edges. Trees, walls and the near mesh all use it. The axis heights are not taken from the elevation data, which includes the tree canopy and smooths the steps.
+- `regionTerrain` (site.ts) adds the core and far grids as `land` and `water` meshes with per-vertex colour. Each coarser grid sinks below the finer one it surrounds and drops the triangles fully inside it.
+- The planted park forest thins towards a rounded outline, and sparse young pines cover the hills, as Zijin Mountain was replanted from 1928.
+- `FogExp2` in the page colour hides the edge at about 12 km; the camera's near plane follows the orbit distance to keep depth precision.
 
 ## Cameras
 

@@ -14,7 +14,9 @@ export type SurfaceName =
   | "blackMarble"
   | "bronze"
   | "recess"
-  | "wood";
+  | "wood"
+  | "land"
+  | "water";
 
 /** Procedural colour / micro-height / roughness per surface. Deterministic, so reloads do not reshuffle. */
 export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
@@ -34,6 +36,9 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     bronze: "#6d5733",
     recess: "#2a2925",
     wood: "#4b3727",
+    // The far terrain carries its colour per vertex; this only adds texture.
+    land: "#f2f0e8",
+    water: "#7d949a",
   };
   const rough: Partial<Record<SurfaceName, number>> = {
     blueTile: 0.3,
@@ -45,6 +50,7 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     lawn: 1,
     forest: 1,
     hedge: 1,
+    water: 0.3,
     granite: 0.86,
     lightGranite: 0.84,
   };

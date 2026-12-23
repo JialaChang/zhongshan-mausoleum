@@ -7,6 +7,7 @@ import { createTextMaterials } from "./heritage/text";
 import { HeritageBuilder } from "./heritage/builder";
 import { loadStatues, placeStatues } from "./heritage/statues";
 import { axisY, seg } from "./heritage/site";
+import { loadRegion } from "./heritage/region";
 import { BUILD_STEPS, LM, zOf } from "./heritage/architecture";
 import { SHOT_KEYS, shotAt, type ShotKey } from "./heritage/timeline";
 
@@ -35,6 +36,8 @@ const eye = (position: THREE.Vector3, target: THREE.Vector3): Preset => ({
   inside: true,
 });
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** Far enough to take in Zijin Mountain and the city wall from above. */
+const MAX_ORBIT = 2400;
 function presets(): Record<DetailView, Preset> {
   const hz = zOf(LM.hall.s),
     hy = LM.hall.y,
@@ -136,7 +139,8 @@ export default function MausoleumScene({
     if (!mount) return;
     const P = presets();
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 2200);
+    // The far plane reaches the fogged horizon of the regional terrain (about 12 km out).
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.3, 16000);
     camera.position.copy(P.overview.position);
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -145,6 +149,8 @@ export default function MausoleumScene({
     });
     renderer.setPixelRatio(Math.min(devicePixelRatio, window.innerWidth < 700 ? 1.5 : 2));
     renderer.setClearColor(0xf4f1e9, 0);
+    // Distant hills fade into the page colour; three.js applies fog after tone mapping, so it matches exactly.
+    scene.fog = new THREE.FogExp2(0xf4f1e9, 1.65e-4);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -204,13 +210,13 @@ export default function MausoleumScene({
     controls.dampingFactor = 0.075;
     controls.enablePan = true;
     controls.minDistance = 8;
-    controls.maxDistance = 750;
+    controls.maxDistance = MAX_ORBIT;
     controls.minPolarAngle = 0.12;
     controls.maxPolarAngle = Math.PI * 0.52;
     const applyLimits = (p: Preset) => {
       controls.enabled = !p.inside;
       controls.minDistance = p.minD ?? 8;
-      controls.maxDistance = p.maxD ?? 750;
+      controls.maxDistance = p.maxD ?? MAX_ORBIT;
       controls.minPolarAngle = 0.12;
       const offset = p.position.clone().sub(p.target);
       controls.maxPolarAngle = Math.max(Math.PI * 0.52, offset.angleTo(camera.up) + 0.02);
@@ -373,7 +379,7 @@ export default function MausoleumScene({
         } else {
           transition = true;
           controls.minDistance = 1;
-          controls.maxDistance = 750;
+          controls.maxDistance = MAX_ORBIT;
           controls.maxPolarAngle = Math.PI * 0.86;
         }
       }
@@ -408,7 +414,7 @@ export default function MausoleumScene({
         followLimits = false;
         const offset = camera.position.clone().sub(controls.target);
         controls.minDistance = 8;
-        controls.maxDistance = 750;
+        controls.maxDistance = MAX_ORBIT;
         controls.minPolarAngle = 0.12;
         controls.maxPolarAngle = Math.max(Math.PI * 0.52, offset.angleTo(camera.up) + 0.02);
       }
@@ -450,6 +456,16 @@ export default function MausoleumScene({
           lastShadowProgress = progressRef.current;
           lastShadowTime = now;
           shadowUpdates++;
+        }
+        // Keep depth precision for close detail while the far plane sits kilometres away.
+        const near = THREE.MathUtils.clamp(
+          camera.position.distanceTo(controls.target) * 0.008,
+          0.3,
+          4,
+        );
+        if (Math.abs(near - camera.near) > 0.01) {
+          camera.near = near;
+          camera.updateProjectionMatrix();
         }
         renderer.render(scene, camera);
         renderedFrames++;
@@ -495,6 +511,8 @@ export default function MausoleumScene({
       // Let the loading screen paint before the long synchronous work starts.
       await nextFrame();
       await nextFrame();
+      if (cancelled) return;
+      await loadRegion(import.meta.env.BASE_URL);
       if (cancelled) return;
       materialKit = createHeritageMaterials(renderer);
       let imagesDone = () => {};

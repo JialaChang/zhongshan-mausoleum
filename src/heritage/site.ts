@@ -4,6 +4,7 @@ import { worldBox, variation, smooth, frame, TAU } from "./geom";
 import { pentEave } from "./roofs";
 import { courseRun } from "./masonry";
 import { T } from "./timeline";
+import { getRegion, regionY, sample, type Grid } from "./region";
 
 /* ───────── axis layout ─────────
  * s = distance north from the south rim of the half-moon plaza; world z = Z0 - s (south is +z).
@@ -127,16 +128,47 @@ const smoothY = (s: number) => {
   return SM[i] * (1 - t) + SM[i + 1] * t;
 };
 
+/* The procedural hill covers the near grid (|x| <= NEAR_X, NEAR_S0 <= s <= NEAR_S1); towards its edges it blends
+ * into the real terrain (region.ts), so the two meet without a seam. */
+const NEAR_X = 220,
+  NEAR_S0 = -90,
+  NEAR_S1 = 660;
+
+/** 0 at the centre of the near grid, 1 on a rounded rectangle just inside its edge. */
+function nearShape(x: number, s: number) {
+  const u = Math.abs(x) / (NEAR_X - 5),
+    v = Math.abs(s - (NEAR_S0 + NEAR_S1) / 2) / ((NEAR_S1 - NEAR_S0) / 2 - 5);
+  return Math.pow(u ** 4 + v ** 4, 0.25);
+}
+
 export function groundY(x: number, s: number) {
+  const own = siteGroundY(x, s);
+  const real = regionY(x, LM.hall.s - s);
+  if (real === null) return own;
+  const m =
+    (1 - smooth(120, NEAR_X - 15, Math.abs(x))) *
+    smooth(NEAR_S0 + 5, NEAR_S0 + 60, s) *
+    (1 - smooth(NEAR_S1 - 100, NEAR_S1 - 10, s));
+  return m * own + (1 - m) * real;
+}
+
+function siteGroundY(x: number, s: number) {
   const ax = Math.abs(x),
     f = formalHW(s);
   const w = smooth(f, f + 26, ax);
   let yy = (1 - w) * (axisY(s) - 0.3) + w * (smoothY(s) - 1.2);
-  yy +=
-    w *
-    (2.4 * Math.sin(x * 0.021 + s * 0.013) +
-      1.6 * Math.sin(x * 0.047 - s * 0.031) +
-      0.0005 * Math.max(0, ax - 70) ** 2);
+  // The axis runs along a spur: beyond the formal zone the hillside takes the real rise and fall across it,
+  // measured from the formal edge, while heights on the axis itself stay those of the recorded steps.
+  const dz = LM.hall.s - s,
+    side = regionY(x, dz),
+    edge = regionY(Math.sign(x) * f, dz);
+  const relief =
+    side !== null && edge !== null
+      ? side - edge + 0.8 * Math.sin(x * 0.047 - s * 0.031)
+      : 2.4 * Math.sin(x * 0.021 + s * 0.013) +
+        1.6 * Math.sin(x * 0.047 - s * 0.031) +
+        0.0005 * Math.max(0, ax - 70) ** 2;
+  yy += w * relief;
   if (Math.hypot(x, s - LM.tomb.s) < 10.6) yy -= 4;
   const back = s - (LM.tomb.s + 14);
   if (back > 0) yy += 0.5 * back * smooth(0, 20, back) + 0.0015 * back * back;
@@ -149,10 +181,10 @@ function terrain(b: HeritageBuilder) {
   const xs: number[] = [];
   for (let i = 0; i <= 150; i++) {
     const u = i / 75 - 1;
-    xs.push(220 * Math.sign(u) * Math.pow(Math.abs(u), 1.55));
+    xs.push(NEAR_X * Math.sign(u) * Math.pow(Math.abs(u), 1.55));
   }
   const ss: number[] = [];
-  for (let v = -90; v <= 660; v += 2) ss.push(v);
+  for (let v = NEAR_S0; v <= NEAR_S1; v += 2) ss.push(v);
   const nx = xs.length,
     pos: number[] = [],
     uv: number[] = [];
@@ -186,6 +218,147 @@ function terrain(b: HeritageBuilder) {
     b.add(g, mat, -1, { lift: 0, shade: mat === "lawn" ? 0.95 : 0.8 });
     g.dispose();
   }
+  regionTerrain(b);
+}
+
+/* ───────── the real terrain beyond the site ───────── */
+// THREE.Color parses hex as sRGB and stores linear values, matching the palette materials.
+const SRGB = (hex: string) => new THREE.Color(hex);
+const FIELD = SRGB("#b9b48b"),
+  HILL = SRGB("#7c8c52"),
+  ROCK = SRGB("#9c9681"),
+  // The near grid's "forest" ground (palette #38592c at shade 0.8), so the two meet in the same colour.
+  WOOD = SRGB("#38592c").multiplyScalar(0.8);
+
+/** One grid as land and water meshes; `under(x, dz)` gives the height for vertices inside the finer layer it
+ * surrounds (sunk below that layer), and triangles wholly inside `inner` are left out. */
+function gridMeshes(
+  b: HeritageBuilder,
+  g: Grid,
+  inside: (x: number, dz: number) => boolean,
+  inner: (x: number, dz: number) => boolean,
+  under: (x: number, dz: number, h: number) => number,
+) {
+  const n = g.size,
+    step = (2 * g.half) / (n - 1),
+    hz = zOf(LM.hall.s);
+  const pos = new Float32Array(n * n * 3),
+    col = new Float32Array(n * n * 3),
+    uv = new Float32Array(n * n * 2),
+    wpos = new Float32Array(n * n * 3);
+  const c = new THREE.Color();
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i,
+        x = -g.half + i * step,
+        dz = -g.half + j * step;
+      const h = inside(x, dz) ? under(x, dz, g.h[k]) : g.h[k];
+      pos.set([x, h, hz + dz], k * 3);
+      wpos.set([x, g.surface[k], hz + dz], k * 3);
+      uv.set([x / 40, dz / 40], k * 2);
+      // Colour: fields on the plain, scrub on the hills, bare rock where steep; dark planting near the site.
+      const asl = g.h[k] + 84;
+      const gx =
+          (g.h[j * n + Math.min(n - 1, i + 1)] - g.h[j * n + Math.max(0, i - 1)]) / (2 * step),
+        gz = (g.h[Math.min(n - 1, j + 1) * n + i] - g.h[Math.max(0, j - 1) * n + i]) / (2 * step);
+      const slope = Math.hypot(gx, gz);
+      c.copy(FIELD)
+        .lerp(HILL, smooth(20, 60, asl))
+        .lerp(ROCK, smooth(0.35, 0.7, slope));
+      c.lerp(WOOD, 1 - smooth(0.9, 3.2, nearShape(x, LM.hall.s - dz)));
+      col.set([c.r, c.g, c.b], k * 3);
+    }
+  const land: number[] = [],
+    water: number[] = [];
+  const xOf = (k: number) => -g.half + (k % n) * step,
+    zOfK = (k: number) => -g.half + Math.floor(k / n) * step;
+  const skip = (a: number, bb: number, cc: number) =>
+    [a, bb, cc].every((k) => inner(xOf(k), zOfK(k)));
+  for (let j = 0; j < n - 1; j++)
+    for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i,
+        bb = a + 1,
+        cc = a + n,
+        d = cc + 1;
+      for (const [p, q, r] of [
+        [a, cc, bb],
+        [bb, cc, d],
+      ]) {
+        if (skip(p, q, r)) continue;
+        land.push(p, q, r);
+        if (g.surface[p] && g.surface[q] && g.surface[r]) water.push(p, q, r);
+      }
+    }
+  for (const [idx, mat, p] of [
+    [land, "land", pos],
+    [water, "water", wpos],
+  ] as [number[], string, Float32Array][]) {
+    if (!idx.length) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    b.add(geo, mat, -1, { lift: 0, keepColor: mat === "land" });
+    geo.dispose();
+  }
+}
+
+/** Young pines scattered over the hills: Zijin Mountain was replanted from 1928, so in 1931 the slopes beyond the
+ * mausoleum park carry saplings, thinning with distance. */
+function saplings(b: HeritageBuilder, g: Grid, sNear: (dz: number) => number) {
+  let seed = 7;
+  const hz = zOf(LM.hall.s);
+  for (let x = -1300; x <= 1300; x += 20)
+    for (let dz = -1300; dz <= 1500; dz += 20) {
+      seed++;
+      const px = x + (variation(seed * 2.3) - 0.5) * 18,
+        pz = dz + (variation(seed * 4.1) - 0.5) * 18,
+        s = sNear(pz);
+      const e = nearShape(px, s);
+      if (e < 0.8) continue;
+      const out = Math.max(Math.abs(px) - NEAR_X, NEAR_S0 - s, s - NEAR_S1, 0);
+      const density = 0.7 * (1 - smooth(0, 1200, out)) * smooth(0.8, 1, e);
+      if (variation(seed * 7.7) > density) continue;
+      const h = sample(g, px, pz);
+      if (h === null || h + 84 < 18) continue;
+      const k = 0.8 + variation(seed * 5.3) * 0.9;
+      b.cylinder(
+        0.02,
+        1.6 * k,
+        4.2 * k,
+        [px, groundY(px, s) + 2.3 * k, hz + pz],
+        "forest",
+        -1,
+        { lift: 0, shade: 0.6 + variation(seed * 3.7) * 0.25, tint: [0.85, 0.95, 0.85] },
+        5,
+      );
+    }
+}
+
+function regionTerrain(b: HeritageBuilder) {
+  const r = getRegion();
+  if (!r) return;
+  const sNear = (dz: number) => LM.hall.s - dz;
+  const inNear = (x: number, dz: number, pad: number) =>
+    Math.abs(x) < NEAR_X - pad && sNear(dz) > NEAR_S0 + pad && sNear(dz) < NEAR_S1 - pad;
+  gridMeshes(
+    b,
+    r.core,
+    (x, dz) => inNear(x, dz, 0),
+    (x, dz) => inNear(x, dz, 30),
+    (x, dz, h) => Math.min(h, groundY(x, sNear(dz))) - 2,
+  );
+  saplings(b, r.core, sNear);
+  const ch = r.core.half;
+  gridMeshes(
+    b,
+    r.far,
+    (x, dz) => Math.abs(x) < ch && Math.abs(dz) < ch,
+    (x, dz) => Math.abs(x) < ch - 130 && Math.abs(dz) < ch - 130,
+    (x, dz, h) => Math.min(h, sample(r.core, x, dz) ?? h) - 3,
+  );
 }
 
 function treeClear(x: number, s: number) {
@@ -305,6 +478,8 @@ function forest(b: HeritageBuilder) {
       const x = gx + (variation(seed * 3.1) - 0.5) * 7,
         sv = gs + (variation(seed * 5.7) - 0.5) * 7;
       if (treeClear(x, sv)) continue;
+      // Thin out towards the edge of the near grid, so the planted park fades into the open hills around it.
+      if (variation(seed * 9.3) > 1 - 0.85 * smooth(0.6, 1, nearShape(x, sv))) continue;
       forestTree(b, x, sv, seed * 11);
     }
 }

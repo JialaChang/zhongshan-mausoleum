@@ -10,11 +10,13 @@ export type Transform = {
   tint?: Point;
   duration?: number;
   lift?: number;
+  /** Multiply the geometry's own vertex colours instead of replacing them. */
+  keepColor?: boolean;
 };
 
 // Surfaces whose UVs are laid out in world units or carry painted images keep their UVs.
-const NO_JITTER = new Set(["lawn", "forest", "paving", "asphalt", "hedge"]);
-const NO_CAST = new Set(["lawn", "forest", "paving", "asphalt"]);
+const NO_JITTER = new Set(["lawn", "forest", "paving", "asphalt", "hedge", "land", "water"]);
+const NO_CAST = new Set(["lawn", "forest", "paving", "asphalt", "land", "water"]);
 
 /** Batch by material, with construction timing baked into each vertex.
  * Each real block/beam/tile moves on the GPU; shadows use the same motion.
@@ -53,6 +55,7 @@ export class HeritageBuilder {
       color = new Float32Array(n * 3);
     const shade = options.shade ?? 1,
       tint = options.tint ?? [1, 1, 1];
+    const own = options.keepColor ? g.getAttribute("color") : null;
     const uv = g.getAttribute("uv");
     if (uv && !NO_JITTER.has(material) && !material.startsWith("tex:")) {
       const offset = (Math.sin(this.pieces * 127.1) * 43758.5453) % 1;
@@ -72,9 +75,9 @@ export class HeritageBuilder {
         ? THREE.MathUtils.lerp(0.76, 1, THREE.MathUtils.smoothstep(normal.getY(i), -0.8, 0.2))
         : 1;
       const k = shade * underside;
-      color[i * 3] = tint[0] * k;
-      color[i * 3 + 1] = tint[1] * k;
-      color[i * 3 + 2] = tint[2] * k;
+      color[i * 3] = tint[0] * k * (own ? own.getX(i) : 1);
+      color[i * 3 + 1] = tint[1] * k * (own ? own.getY(i) : 1);
+      color[i * 3 + 2] = tint[2] * k * (own ? own.getZ(i) : 1);
     }
     g.setAttribute("aBuild", new THREE.BufferAttribute(schedule, 3));
     g.setAttribute("color", new THREE.BufferAttribute(color, 3));

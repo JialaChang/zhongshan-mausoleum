@@ -28,6 +28,7 @@ This is an illustrative reconstruction with deliberate simplifications:
 
 - The tomb road is shortened from about 480 m to 130 m so that it can be viewed comfortably.
 - Trees are stylised low-poly shapes, not identified species.
+- The surrounding Zijin Mountain and Nanjing follow measured elevation and fade into haze; water outlines are modern, and the city itself is not rebuilt.
 - The total step count follows the record; some flight splits are estimated.
 - Inscriptions are extracted or traced from photographs, some set in fonts; not all are the original hand.
 - Both statues were generated with AI from photographs and are only illustrative.
