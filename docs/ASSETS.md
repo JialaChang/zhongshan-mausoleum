@@ -14,7 +14,7 @@ Rectifies reference photos, isolates the gilded characters, and composites them 
 
 ## Terrain: `tools/terrain.py`
 
-Writes `public/terrain/` (`core.png`, `far.png`, their `-water.png` surfaces and `meta.json`). Needs Pillow, numpy and scipy. On the first run it downloads AWS Terrain Tiles (terrarium, zoom 13) and the OSM water polygons into `refs/dem/`; later runs reuse that cache. The landmark positions it aligns to (`HALL`, `BOAI`, `HALL_Y`, `GATE_DZ`, `BOAI_DZ`) must match `src/heritage/site.ts` if the site layout changes.
+Writes `public/terrain/` (`core.png`, `far.png`, their `-water.png` surfaces and `meta.json`). Needs Pillow, numpy and scipy. On the first run it downloads AWS Terrain Tiles (terrarium, zoom 13) and the OSM water polygons into `refs/dem/`; later runs reuse that cache. The far grid keeps only water wider than about 130 m (長江, the lakes); narrower rivers would show as square blots in its 125 m cells. The landmark positions it aligns to (`HALL`, `BOAI`, `HALL_Y`, `GATE_DZ`, `BOAI_DZ`) must match `src/heritage/site.ts` if the site layout changes.
 
 ## City wall and roads: `tools/features.py`
 

@@ -429,12 +429,13 @@ function section(w: number): Strip[] {
   ];
 }
 
-/** The 中山大道 ribbons, draped on the ground and laid in the year before they opened. */
+/** The city roads, draped on the ground. The 1929 中山大道, built for the state funeral, is laid on the timeline in
+ * the year before it opened; the rest stand from the start. */
 function roads(b: HeritageBuilder, f: Features) {
   for (const r of f.roads) {
     const pts = densify(r.pts, 8),
       tan = tangents(pts);
-    const start = progressOfYear(r.year - 0.6);
+    const start = r.year < 1930 ? progressOfYear(r.year - 0.6) : -1;
     for (const { mat, cross } of section(r.w)) {
       const pos: number[] = [],
         uv: number[] = [],
@@ -456,7 +457,16 @@ function roads(b: HeritageBuilder, f: Features) {
             idx.push(a + j, a + j + 1, a + j + n, a + j + 1, a + j + n + 1, a + j + n);
         }
       });
-      addMesh(b, pos, uv, idx, 0, mat, start, progressOfYear(r.year) - start);
+      addMesh(
+        b,
+        pos,
+        uv,
+        idx,
+        0,
+        mat,
+        start,
+        start < 0 ? undefined : progressOfYear(r.year) - start,
+      );
     }
   }
 }

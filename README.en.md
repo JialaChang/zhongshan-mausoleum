@@ -4,7 +4,7 @@
 
 ![Sacrificial hall](docs/images/hall-exterior.jpg)
 
-The Sun Yat-sen Mausoleum (中山陵) rebuilt in the browser, stone by stone and tile by tile, in the order it was actually built between 1926 and 1931; the park round it follows up to 1937, with its pavilions, the music stage, 靈谷塔 and 美齡宮.
+The Sun Yat-sen Mausoleum (中山陵) rebuilt in the browser, stone by stone and tile by tile, in the order it was actually built between 1926 and 1931. Zijin Mountain, 明孝陵, 靈谷寺, the park buildings and the city of Nanjing round it are shown as they were in the Republican years (up to 1937), standing from the start as the setting.
 
 ## History
 
@@ -20,7 +20,7 @@ The mausoleum climbs its axis in 392 steps and ten platforms:
 
 ## About this work
 
-The page animates this construction. You can watch the buildings rise in the order of the three contracts, scrub the timeline, and pick a place from the menu: views of the mausoleum (the whole site, the archway, the gate, the stele pavilion, the long stairway, the hall), the park round it, 明孝陵, 靈谷寺 and the two city gates. You can also walk into the hall to see the seated statue, and on into the tomb chamber to see the recumbent figure.
+The page animates this construction. You can watch the buildings rise in the order of the three contracts, scrub the timeline, and pick a place from the menu: views of the mausoleum (the whole site, the archway, the gate, the stele pavilion, the long stairway, the hall), the park from above, the view over the city and the two city gates. You can also walk into the hall to see the seated statue, and on into the tomb chamber to see the recumbent figure.
 
 ![Inside the hall](docs/images/hall-interior.jpg)
 
@@ -31,7 +31,7 @@ This is an illustrative reconstruction with deliberate simplifications:
 - The surrounding Zijin Mountain and Nanjing follow measured elevation and fade into haze; water outlines are modern, and the city itself is not rebuilt.
 - The Ming city wall and the 中山大道 are traced from modern maps; the demolished stretches of wall are estimated.
 - 明孝陵, 靈谷寺 and the other park buildings are massing models placed from modern maps; some sizes come from sources and the rest are estimated. 流徽湖 is missing, since the elevation data has no lake in it.
-- The city roads appear by the year they opened, most widths estimated; the houses inside the wall are generated grey-roofed masses by an estimated density, for the distant view, not the real street blocks.
+- Only the mausoleum (and the 中山大道, built in 1929 for the state funeral) rises on the timeline; everything round it stands from the start, whatever year it was finished. Most city road widths are estimated; the houses inside the wall are generated grey-roofed masses by an estimated density, for the distant view, not the real street blocks.
 - The total step count follows the record; some flight splits are estimated.
 - Inscriptions are extracted or traced from photographs, some set in fonts; not all are the original hand.
 - Both statues were generated with AI from photographs and are only illustrative.

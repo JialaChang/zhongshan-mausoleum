@@ -14,27 +14,15 @@ export const PLACE_GROUPS = [
     ],
   },
   {
-    name: "陵園",
+    name: "遠眺",
     places: [
       ["park", "陵園全景"],
-      ["yinyuetai", "音樂台"],
-      ["guanghuating", "光華亭"],
-      ["meilinggong", "美齡宮"],
+      ["cityview", "眺望城區"],
     ],
   },
-  {
-    name: "明孝陵",
-    places: [
-      ["shendao", "石象路"],
-      ["sifangcheng", "四方城"],
-      ["minglou", "方城明樓"],
-    ],
-  },
-  { name: "靈谷寺", places: [["linggu", "無梁殿與靈谷塔"]] },
   {
     name: "城垣",
     places: [
-      ["cityview", "眺望城區"],
       ["zhongshanmen", "中山門"],
       ["yijiangmen", "挹江門"],
     ],

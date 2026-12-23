@@ -22,7 +22,7 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 │       ├── region.ts         loads the baked Zijin Mountain / Nanjing heightmaps and features
 │       ├── city.ts           Ming city wall, its gates and the 1929 funeral road
 │       ├── houses.ts         the 1930s city inside the wall: instanced one-storey houses by built-up density
-│       ├── park.ts           明孝陵, 靈谷寺 and the 1932–37 park buildings round the mausoleum
+│       ├── park.ts           明孝陵, 靈谷寺 and the 1930s park buildings round the mausoleum (always built)
 │       ├── architecture.ts   BUILD_STEPS: every builder function, in construction order
 │       ├── buildings.ts      hall, tomb chamber, gate, stele pavilion, archway, statue placements
 │       ├── roofs.ts          hip and hip-gable roofs, lean-to eaves, dougong bracket sets
@@ -67,7 +67,6 @@ flowchart LR
   park --> city
   park --> region
   park --> site
-  park --> timeline
   city --> region
   city --> site
   city --> timeline
@@ -97,7 +96,7 @@ sequenceDiagram
   participant B as HeritageBuilder
   participant GPU as Shader (uBuildProgress)
   App->>Scene: progress, view, follow
-  Scene->>B: progress.value = toBuild(progress) (each frame)
+  Scene->>B: progress.value = progress (each frame)
   B->>GPU: shared uniform
   GPU->>GPU: lift or discard each vertex by aBuild
   Scene-->>App: onLoadProgress(0..1)
@@ -109,7 +108,7 @@ sequenceDiagram
 
 ```mermaid
 gantt
-  title Three contracts, 1926-1931, then the park, 1932-1937
+  title Three contracts, 1926-1931
   dateFormat YYYY-MM
   axisFormat %Y
   section Part 1
@@ -118,11 +117,9 @@ gantt
   Steps, platforms, walls :1927-11, 1929-06
   section Part 3
   Gate, pavilion, archway, tomb road :1929-08, 1931-12
-  section Park
-  Pavilions, 音樂台, 靈谷塔, 美齡宮, observatory, 藏經樓 :1932-03, 1937-06
 ```
 
-Calendar dates are mapped onto build progress piecewise by `ANCHORS` in `timeline.ts`: 0..1 for 1926–31, on to `END` (1.28) for 1937. The state funeral (1 June 1929) falls at 0.68. `T` holds the start of each building phase on the same scale. The page (slider, playback, `STAGES`, ticks) uses 0..1 over the whole span; `toBuild` converts, and the scene sets the shaders' clock with it, so the mausoleum's schedule did not change when the park was added.
+Calendar dates are mapped onto progress 0..1 piecewise by `ANCHORS` in `timeline.ts`; the state funeral (1 June 1929) falls at 0.68. `T` holds the start of each building phase on the same scale. Only the mausoleum and the 1929 中山大道 are on the timeline: the setting round them (park buildings, city roads and houses, built up to 1937) stands from the start.
 
 ## South-to-north axis
 
@@ -168,16 +165,16 @@ Beyond the site the real terrain takes over. `tools/terrain.py` samples elevatio
 - `FogExp2` in the page colour hides the edge at about 12 km; the camera's near plane follows the orbit distance to keep depth precision.
 - `city.ts` builds the Ming wall from `features.json` as one closed extruded ring (battered faces, walk, parapets), its top following the ground smoothed over about 120 m. The ring runs on over the two gates (挹江門 and 中山門): across each it is straight, its faces stand upright at the gate's depth, and only a band of it is drawn on top of the gate's mass, an extrusion pierced by three round-headed arches at 中山門's 1929 dimensions. So walk, parapets and battlements are one mesh with no seam at the gates. Battlements are modelled on the gates and within 300 m of them, on one rhythm; elsewhere the parapet is plain. The 中山大道 ribbons are draped on `groundY`; they appear with the 1928–29 works, and `nearRoad` keeps trees off them.
 - The 中山大道 inside the city has the 1929 section, 40 m: the carriageway, two planted islands, side lanes and pavements, each surface meeting the next at road level. `features.py` merges today's split carriageways into one centre line.
-- The other city roads of 1929–37 come from `features.json` with their own years and widths (18–30 m, a carriageway between 4 m pavements); `houses.ts` fills the city inside the wall with one-storey houses, two instances each (walls, gable roof) in one `InstancedMesh` per material via `HeritageBuilder.instances`, by the density raster `blocks`: they face the nearest road, keep off roads, water (`wet`) and steep ground, and stand from the start.
-- `park.ts` places the outlying buildings at their OSM footprints (`sites` in `features.json`) as massing models built from a few kits: `hall` (plinth, walls or a colonnade, windows, single or double hip-gable roof), `pavilion` (square or octagonal, one or two eaves), `arched` (a block pierced by round arches, with a ragged top for the roofless Ming ruins) and `roof` (a curved roof with lifted corners). 明孝陵 and 無梁殿 stand from the start; the 1932–37 buildings each rise over the months before their completion. `nearSite` keeps trees off the footprints and the spirit way.
+- The other city roads built up to 1937 come from `features.json` with their widths (18–30 m, a carriageway between 4 m pavements); `houses.ts` fills the city inside the wall with one-storey houses, two instances each (walls, gable roof) in one `InstancedMesh` per material via `HeritageBuilder.instances`, by the density raster `blocks`: they face the nearest road, keep off roads, water (`wet`) and steep ground, and stand from the start.
+- `park.ts` places the outlying buildings at their OSM footprints (`sites` in `features.json`) as massing models built from a few kits: `hall` (plinth, walls or a colonnade, windows, single or double hip-gable roof), `pavilion` (square or octagonal, one or two eaves), `arched` (a block pierced by round arches, with a ragged top for the roofless Ming ruins) and `roof` (a curved roof with lifted corners). All of them stand from the start (`ALWAYS`). `nearSite` keeps trees off the footprints and the spirit way.
 
 ## Cameras
 
-`DetailView` is defined by the place menu's groups in `places.ts`: the mausoleum (`overview`, `boai`, `gate`, `stele`, `stairs`, `hall`, `hallInside`, `tomb`), the park, 明孝陵, 靈谷寺, the view over the city (`cityview`) and the two city gates. `presets()` in `MausoleumScene.tsx` maps the mausoleum views and `park` to a camera position and target; the others depend on `features.json`, so `regionPresets()` frames them from the site footprints once the region has loaded (the menu is disabled until the scene is ready). `hallInside` and `tomb` are interior presets (`inside: true`): the camera cuts instead of flying, interior lights switch on, and the scroll wheel moves the camera forward or back, clamped to the room.
+`DetailView` is defined by the place menu's groups in `places.ts`: the mausoleum (`overview`, `boai`, `gate`, `stele`, `stairs`, `hall`, `hallInside`, `tomb`), two distant views (`park`, the park from over the plain, and `cityview`, from the hall terrace over the city) and the two city gates. `presets()` in `MausoleumScene.tsx` maps them to a camera position and target; the gates depend on `features.json`, so `regionPresets()` frames them from the passage roads once the region has loaded (the menu is disabled until the scene is ready). `hallInside` and `tomb` are interior presets (`inside: true`): the camera cuts instead of flying, interior lights switch on, and the scroll wheel moves the camera forward or back, clamped to the room.
 
-The follow camera (`follow` prop, on by default) holds one pose per subject, set in `shots()` (partly reusing the presets): hall platforms, hall, lower stairs, gate, pavilion, archway, the overview, then the park seen from over the plain for 1932–37. `SUBJECTS` in `timeline.ts` gives each subject's first and last build progress (read from the baked `aBuild` schedule). In the gap between two subjects the camera dwells 1 s on the finished one, flies for 1.2 s with a smoothstep, and arrives 1 s before the next begins, so nothing is built mid-flight. The pose is applied exactly each frame, with no extra smoothing, and scrubbing the timeline moves the camera too. Interior presets are left out so the interior lamps never switch on mid-build. The first drag or scroll (`onUserCamera`) or any place in the menu turns follow off; the 隨工鏡頭 toggle turns it back on.
+The follow camera (`follow` prop, on by default) holds one pose per subject, set in `shots()` (partly reusing the presets): hall platforms, hall, lower stairs, gate, pavilion, archway, then the overview. `SUBJECTS` in `timeline.ts` gives each subject's first and last build progress (read from the baked `aBuild` schedule). In the gap between two subjects the camera dwells 1 s on the finished one, flies for 1.2 s with a smoothstep, and arrives 1 s before the next begins, so nothing is built mid-flight. The pose is applied exactly each frame, with no extra smoothing, and scrubbing the timeline moves the camera too. Interior presets are left out so the interior lamps never switch on mid-build. The first drag or scroll (`onUserCamera`) or any place in the menu turns follow off; the 隨工鏡頭 toggle turns it back on.
 
-Playback uses a piecewise-linear clock (`progressAt` / `timeAt`): progress advances at 44 s per unit while something is built and crosses each gap in a fixed 3.2 s, so the full run lasts about 73 seconds. The third contract's buildings are built in sequence, so `architecture.ts` shortens each one's internal schedule by `K3` through `HeritageBuilder.scaled()`.
+Playback uses a piecewise-linear clock (`progressAt` / `timeAt`): progress advances at 44 s per unit while something is built and crosses each gap in a fixed 3.2 s, so the full run lasts about 58 seconds. The third contract's buildings are built in sequence, so `architecture.ts` shortens each one's internal schedule by `K3` through `HeritageBuilder.scaled()`.
 
 A URL hash frames a fixed spot: `#cam=px,py,pz,tx,ty,tz` sets the camera position and orbit target in world coordinates, lifts the distance limits, and opens the page finished, paused, with follow off. It is read once on load, so open the link in a new tab. Headless screenshots use the same hash.
 

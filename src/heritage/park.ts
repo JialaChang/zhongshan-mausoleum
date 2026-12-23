@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { HeritageBuilder, type Point } from "./builder";
 import { getRegion, type Features } from "./region";
 import { groundY, LM, zOf } from "./site";
-import { progressOfYear } from "./timeline";
 import { flip, surfaceGrid, TAU, variation } from "./geom";
 import { addMesh, densify } from "./city";
 
 /* The buildings round Zijin Mountain's south slope: 明孝陵 (Ming, ruined since the 1850s), and the park the
  * mausoleum grew in 1932–37 (陵園建設): pavilions, the 音樂台, the memorial cemetery at 靈谷寺, 美齡宮 and the
  * observatory. They are seen from a distance, so each is a massing model: plinth, walls or columns, and a curved
- * roof. Positions come from OSM (tools/features.py); sizes from the sources in CREDITS.md, or estimated. */
+ * roof. Positions come from OSM (tools/features.py); sizes from the sources in CREDITS.md, or estimated. All
+ * stand from the start: only the mausoleum is built on the timeline. */
 
 type V2 = [number, number];
 type Site = Features["sites"][string];
@@ -41,15 +41,10 @@ const at = (p: Place, u: number, y: number, v: number): Point => {
   return [p.x + u * c - v * s, p.y + y, hz() + p.dz + u * s + v * c];
 };
 
-/** Build window, in build progress; parts of a building rise one after another within it. */
+/** Build window, in build progress; parts of a building rise one after another within it. Only the mausoleum is
+ * built on the timeline: everything round it stands from the start. */
 type When = { t0: number; t1: number };
 const ALWAYS: When = { t0: -1, t1: -1 };
-/** Built in the months before the end of `year` (decimal), never before the mausoleum is finished. */
-function when(year: number, months = 14): When {
-  const t0 = Math.max(1.015, progressOfYear(year - months / 12));
-  return { t0, t1: Math.max(progressOfYear(year), t0 + 0.012) };
-}
-
 /** Places parts in one building's frame, and times them within its window. */
 class Kit {
   constructor(
@@ -761,9 +756,9 @@ function linggu(b: HeritageBuilder, f: Features) {
   // 紅山門, the cemetery's gate: three arches and a roof (rebuilt 1932; size estimated).
   if (S.hongshanmen) {
     const s = S.hongshanmen,
-      k = new Kit(b, place(s.x, s.dz, 0, 24, 9), when(1932.9));
+      k = new Kit(b, place(s.x, s.dz, 0, 24, 9), ALWAYS);
     k.plinth(25, 10, 0.8);
-    const kk = new Kit(b, { ...k.p, y: k.p.y + 0.8, drop: 0 }, when(1932.9));
+    const kk = new Kit(b, { ...k.p, y: k.p.y + 0.8, drop: 0 }, ALWAYS);
     arched(
       kk,
       {
@@ -784,7 +779,7 @@ function linggu(b: HeritageBuilder, f: Features) {
   // 松風閣 (1932–34), the memorial hall up the axis: two storeys under a green roof (estimated).
   if (S.songfengge) {
     const s = S.songfengge;
-    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 38, 12), when(1934.5)), {
+    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 38, 12), ALWAYS), {
       w: 38,
       d: 12,
       h: 10,
@@ -799,7 +794,7 @@ function linggu(b: HeritageBuilder, f: Features) {
   // and a balcony at every floor.
   if (S.lingguta) {
     const s = S.lingguta,
-      k = new Kit(b, place(s.x, s.dz, 0, 16, 16), when(1933.6, 20), 12);
+      k = new Kit(b, place(s.x, s.dz, 0, 16, 16), ALWAYS, 12);
     k.cyl(10, 1.6 + k.p.drop, [0, -k.p.drop, 0], "granite", 0, 8, 10, 0.9);
     let y = 1.6;
     for (let i = 0; i < 9; i++) {
@@ -834,7 +829,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // facing north (16.7 m wide, 11.3 m high, in five panels), a crescent pool between, and a pergola on the rim.
   if (S.yinyuetai) {
     const s = S.yinyuetai,
-      w = when(1933.6);
+      w = ALWAYS;
     const cx = s.x - Math.sin(s.a) * (s.d / 2),
       cz = s.dz + Math.cos(s.a) * (s.d / 2);
     const p = place(cx, cz, s.a, 20, 10),
@@ -909,9 +904,9 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // and 12.6 m.
   if (S.guanghuating) {
     const s = S.guanghuating,
-      k = new Kit(b, place(s.x, s.dz, 0, 22, 22), when(1934.5));
+      k = new Kit(b, place(s.x, s.dz, 0, 22, 22), ALWAYS);
     k.plinth(22, 22, 1.2, "granite", 0);
-    const kk = new Kit(b, { ...k.p, y: k.p.y + 1.2, drop: 0 }, when(1934.5));
+    const kk = new Kit(b, { ...k.p, y: k.p.y + 1.2, drop: 0 }, ALWAYS);
     pavilion(kk, {
       w: 12.6,
       h: 11,
@@ -925,7 +920,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 仰止亭 (1932, 劉敦楨): square, 5 m, 6.7 m high, one eave of blue tiles.
   if (S.yangzhiting) {
     const s = S.yangzhiting;
-    pavilion(new Kit(b, place(s.x, s.dz, 0, 8, 8), when(1932.8)), {
+    pavilion(new Kit(b, place(s.x, s.dz, 0, 8, 8), ALWAYS), {
       w: 5,
       h: 6.7,
       sides: 4,
@@ -937,7 +932,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 行健亭 (1933, 趙深): square, 9.3 m, 12 m high, two eaves.
   if (S.xingjianting) {
     const s = S.xingjianting;
-    pavilion(new Kit(b, place(s.x, s.dz, 0, 12, 12), when(1933.5)), {
+    pavilion(new Kit(b, place(s.x, s.dz, 0, 12, 12), ALWAYS), {
       w: 9.3,
       h: 12,
       sides: 4,
@@ -953,7 +948,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   if (lake) {
     let west = lake[0];
     for (const p of lake) if (p[0] < west[0]) west = p;
-    const k = new Kit(b, place(west[0] + 4, west[1], 0, 14, 10), when(1933.2));
+    const k = new Kit(b, place(west[0] + 4, west[1], 0, 14, 10), ALWAYS);
     hall(k, {
       w: 14,
       d: 10,
@@ -969,7 +964,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // (size and position estimated).
   if (S.cangjinglou) {
     const s = S.cangjinglou;
-    hall(new Kit(b, place(s.x, s.dz, 0, 30, 18), when(1936.6, 18)), {
+    hall(new Kit(b, place(s.x, s.dz, 0, 30, 18), ALWAYS), {
       w: 30,
       d: 18,
       h: 10,
@@ -983,7 +978,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 美齡宮, the chairman's residence (1931–34): three storeys under one green-glazed hip-gable roof.
   if (S.meilinggong) {
     const s = S.meilinggong;
-    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 34, 22), when(1934.4, 24)), {
+    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 34, 22), ALWAYS), {
       w: 34,
       d: 22,
       h: 12,
@@ -997,7 +992,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 紫金山天文台 (1931–34), on 天堡峰: granite buildings under three domes (layout estimated).
   if (S.observatory) {
     const s = S.observatory,
-      w = when(1934.7, 30);
+      w = ALWAYS;
     const k = new Kit(b, place(s.x, s.dz, facing(s.a), 30, 14), w);
     hall(k, {
       w: 30,

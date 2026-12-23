@@ -185,6 +185,9 @@ def main():
     print(f"hall {hall_asl:.1f} m ASL; world y = ASL - {offset:.1f}")
     # Water surfaces: one level per connected body, from the median of its (flattened) DEM cells.
     lab, n = nd.label(water)
+    # The far grid's 125 m cells draw a river narrower than a few cells (秦淮河, the moats) as square blots: it
+    # keeps only the wide water (長江, the lakes). The mask's pixels are about 16 m.
+    wide = nd.binary_opening(water, iterations=4)
     level = np.zeros(n + 1)
     level[1:] = nd.median(H, lab, range(1, n + 1))
     OUT.mkdir(parents=True, exist_ok=True)
@@ -198,11 +201,12 @@ def main():
         px = np.array([to_px(a, b) for a, b in zip(lat.ravel(), lon.ravel())]).T
         h = nd.map_coordinates(src, [px[1], px[0]], order=1).reshape(size, size)
         # Water cover of each vertex's cell, from the OSM mask blurred to the grid spacing.
-        cover = nd.gaussian_filter(water.astype(float), step / 16 / 2)
+        mask = wide if name == "far" else water
+        cover = nd.gaussian_filter(mask.astype(float), step / 16 / 2)
         c = nd.map_coordinates(cover, [px[1], px[0]], order=1).reshape(size, size)
         iy = np.clip(px[1].round().astype(int), 0, H.shape[0] - 1)
         ix = np.clip(px[0].round().astype(int), 0, H.shape[1] - 1)
-        wl = nd.grey_dilation(lab, size=9)[iy, ix].reshape(size, size)
+        wl = nd.grey_dilation(lab * mask, size=9)[iy, ix].reshape(size, size)
         c = np.where(wl > 0, c, 0)
         surface = np.where(wl > 0, level[wl], 0)
         # The bed slopes with the water cover, so the shoreline (where land meets the surface) runs between grid points.
