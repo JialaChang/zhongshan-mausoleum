@@ -18,7 +18,8 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 │   └── heritage
 │       ├── timeline.ts       T (phase start times), STAGES (caption data), year ticks
 │       ├── site.ts           axis layout, landmarks, terrain, trees, steps, walls, tomb road
-│       ├── region.ts         loads the baked Zijin Mountain / Nanjing heightmaps
+│       ├── region.ts         loads the baked Zijin Mountain / Nanjing heightmaps and features
+│       ├── city.ts           Ming city wall, its gates and the 1929 funeral road
 │       ├── architecture.ts   BUILD_STEPS: every builder function, in construction order
 │       ├── buildings.ts      hall, tomb chamber, gate, stele pavilion, archway, statue placements
 │       ├── roofs.ts          hip and hip-gable roofs, lean-to eaves, dougong bracket sets
@@ -31,11 +32,12 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 │       └── jianguo.txt       建國大綱 (Outline of National Reconstruction), carved on the hall walls
 ├── public
 │   ├── inscriptions          stele, boai, tianxia, tiandi, minzu, minquan, minsheng, haoqi, tombseal
-│   ├── terrain               core / far heightmaps, water surfaces, meta.json
+│   ├── terrain               core / far heightmaps, water surfaces, meta.json, features.json
 │   └── models                seated.glb, recumbent.glb
 ├── tools
 │   ├── inscribe.py           builds public/inscriptions from reference photos
 │   ├── terrain.py            bakes public/terrain from elevation tiles and OSM water
+│   ├── features.py           traces the city wall and roads into public/terrain/features.json
 │   ├── lettering             hand-traced outlines (boai, tianxia) and small-seal glyphs (seal/)
 │   └── statues               Blender scripts that build the two GLBs
 ├── refs                      local-only reference material, not in git
@@ -57,6 +59,10 @@ flowchart LR
   MausoleumScene --> HeritageBuilder
   MausoleumScene --> region
   site --> region
+  architecture --> city
+  city --> region
+  city --> site
+  city --> timeline
   architecture --> site
   architecture --> buildings
   architecture --> timeline
@@ -150,6 +156,7 @@ Beyond the site the real terrain takes over. `tools/terrain.py` samples elevatio
 - `regionTerrain` (site.ts) adds the core and far grids as `land` and `water` meshes with per-vertex colour. Each coarser grid sinks below the finer one it surrounds and drops the triangles fully inside it.
 - The planted park forest thins towards a rounded outline, and sparse young pines cover the hills, as Zijin Mountain was replanted from 1928.
 - `FogExp2` in the page colour hides the edge at about 12 km; the camera's near plane follows the orbit distance to keep depth precision.
+- `city.ts` builds the Ming wall from `features.json` as one closed extruded ring (battered faces, walk, parapets), its top following the ground smoothed over about 120 m. The ring runs on over the two gates (挹江門 and 中山門): across each it is straight, its faces stand upright at the gate's depth, and only a band of it is drawn on top of the gate's mass, an extrusion pierced by three round-headed arches at 中山門's 1929 dimensions. So walk, parapets and battlements are one mesh with no seam at the gates. Battlements are modelled on the gates and within 300 m of them, on one rhythm; elsewhere the parapet is plain. The 中山大道 ribbons are draped on `groundY`; they appear with the 1928–29 works, and `nearRoad` keeps trees off them.
 
 ## Cameras
 

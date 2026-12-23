@@ -11,7 +11,14 @@ export type Grid = {
   cover: Float32Array;
   surface: Float32Array;
 };
-export type Region = { core: Grid; far: Grid };
+/** The Ming city wall and the 1929 funeral road, from tools/features.py: centre lines in (x, dz). */
+export type Features = {
+  wall: [number, number][];
+  /** s: distance along the wall from its first vertex. */
+  gates: { name: string; s: number }[];
+  roads: { name: string; w: number; year: number; pts: [number, number][] }[];
+};
+export type Region = { core: Grid; far: Grid; features: Features | null };
 
 let region: Region | null = null;
 export const getRegion = () => region;
@@ -53,18 +60,21 @@ async function grid(base: string, half: number, size: number): Promise<Grid> {
 export async function loadRegion(base: string) {
   try {
     const meta = await (await fetch(`${base}terrain/meta.json`)).json();
-    const [core, far] = await Promise.all([
+    const [core, far, features] = await Promise.all([
       grid(`${base}terrain/core`, meta.core.half, meta.core.size),
       grid(`${base}terrain/far`, meta.far.half, meta.far.size),
+      fetch(`${base}terrain/features.json`)
+        .then((r) => r.json() as Promise<Features>)
+        .catch(() => null),
     ]);
-    region = { core, far };
+    region = { core, far, features };
   } catch (e) {
     console.warn("terrain unavailable", e);
     region = null;
   }
 }
 
-/** Bilinear height of a grid at (x, dz), or null outside it. */
+/** Height of a grid at (x, dz) on its triangulated surface, or null outside it. */
 export function sample(g: Grid, x: number, dz: number) {
   const step = (2 * g.half) / (g.size - 1);
   const fx = (x + g.half) / step,
@@ -75,13 +85,35 @@ export function sample(g: Grid, x: number, dz: number) {
   const tx = fx - i,
     tz = fz - j,
     k = j * g.size + i;
-  const a = g.h[k] * (1 - tx) + g.h[k + 1] * tx,
-    b = g.h[k + g.size] * (1 - tx) + g.h[k + g.size + 1] * tx;
-  return a * (1 - tz) + b * tz;
+  // The same two triangles per cell as the terrain mesh (split from (i+1, j) to (i, j+1)), so whatever is
+  // placed on the ground sits on the drawn surface.
+  const h00 = g.h[k],
+    h10 = g.h[k + 1],
+    h01 = g.h[k + g.size],
+    h11 = g.h[k + g.size + 1];
+  return tx + tz <= 1
+    ? h00 + (h10 - h00) * tx + (h01 - h00) * tz
+    : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
 }
 
 /** Real ground height at (x, dz), from the finest grid that covers it. */
 export function regionY(x: number, dz: number) {
   if (!region) return null;
   return sample(region.core, x, dz) ?? sample(region.far, x, dz);
+}
+
+/** Whether (x, dz) lies on one of the roads, `pad` metres beyond its edge included (keeps trees off them). */
+export function nearRoad(x: number, dz: number, pad: number) {
+  for (const r of region?.features?.roads ?? []) {
+    const reach = r.w / 2 + pad;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1],
+        [bx, bz] = r.pts[i];
+      const ex = bx - ax,
+        ez = bz - az,
+        t = Math.max(0, Math.min(1, ((x - ax) * ex + (dz - az) * ez) / (ex * ex + ez * ez || 1)));
+      if (Math.hypot(x - ax - ex * t, dz - az - ez * t) < reach) return true;
+    }
+  }
+  return false;
 }

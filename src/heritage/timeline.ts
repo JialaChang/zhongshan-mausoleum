@@ -61,7 +61,7 @@ const ANCHORS: [number, number][] = [
   [1929.67, 0.69],
   [1932, 1],
 ];
-const progressOfYear = (year: number) => {
+export const progressOfYear = (year: number) => {
   for (let i = 1; i < ANCHORS.length; i++) {
     const [y0, p0] = ANCHORS[i - 1],
       [y1, p1] = ANCHORS[i];

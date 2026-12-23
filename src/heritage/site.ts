@@ -4,7 +4,7 @@ import { worldBox, variation, smooth, frame, TAU } from "./geom";
 import { pentEave } from "./roofs";
 import { courseRun } from "./masonry";
 import { T } from "./timeline";
-import { getRegion, regionY, sample, type Grid } from "./region";
+import { getRegion, nearRoad, regionY, sample, type Grid } from "./region";
 
 /* ───────── axis layout ─────────
  * s = distance north from the south rim of the half-moon plaza; world z = Z0 - s (south is +z).
@@ -322,7 +322,7 @@ function saplings(b: HeritageBuilder, g: Grid, sNear: (dz: number) => number) {
       const density = 0.7 * (1 - smooth(0, 1200, out)) * smooth(0.8, 1, e);
       if (variation(seed * 7.7) > density) continue;
       const h = sample(g, px, pz);
-      if (h === null || h + 84 < 18) continue;
+      if (h === null || h + 84 < 18 || nearRoad(px, pz, 3)) continue;
       const k = 0.8 + variation(seed * 5.3) * 0.9;
       b.cylinder(
         0.02,
@@ -363,6 +363,7 @@ function regionTerrain(b: HeritageBuilder) {
 
 function treeClear(x: number, s: number) {
   const ax = Math.abs(x);
+  if (s < 0 && nearRoad(x, LM.hall.s - s, 4)) return true;
   if (s < 30) {
     if (Math.hypot(x, 28 - s) < 34) return true;
     return s < -8 ? ax < 10 : false;

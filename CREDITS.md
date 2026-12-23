@@ -29,3 +29,7 @@
 ## 紫金山與南京地形
 
 周邊地形的高程取自 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)（Mapzen 整理，此區資料來源為 NASA SRTM，公有領域）；湖泊與長江、秦淮河等河道的輪廓取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL），只保留河流與一九三一年已存在的玄武湖、莫愁湖、前湖、琵琶湖、月牙湖，略去後來興建的水庫。輪廓為現代測繪，與當年略有出入。陵區中軸依 OpenStreetMap 所載博愛坊與祭堂的位置定向；墓道縮短的部分在周邊地形中按比例拉回。烘焙腳本為 `tools/terrain.py`。
+
+## 明城牆與中山大道
+
+明城牆的走向與挹江門、中山門的位置，以及中山北路、中山路、中山東路、陵園路的路線，取自 [OpenStreetMap](https://www.openstreetmap.org/copyright)（© OpenStreetMap 貢獻者，ODbL）。一九四九年後拆除的兩段（水西門以南至中華門、東水關經通濟門至光華門）沿護城河內側與城門舊址補繪，屬推估。城牆高度與斷面取平均值，道路寬度與陵園大道進入半月形廣場的末段亦為推估。兩座城門都依一九二八至二九年改建的中山門：中拱寬十公尺、高十點五公尺，兩側拱寬八公尺、高九點五公尺，拱墩厚三公尺，進深十五公尺（據[南京城牆官網](https://njcitywall.com/Article/jingqufuwu/fuguishanzhilanqijieduan/jingdi/2016/1013/326.html)與[百度百科](https://baike.baidu.com/item/%E4%B8%AD%E5%B1%B1%E9%97%A8/70)）；挹江門的實際尺寸不同，兩端墩寬亦為推估。陵園大道出中山門後只保留一條車道，略去現代分岔。描繪腳本為 `tools/features.py`。

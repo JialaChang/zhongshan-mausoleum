@@ -16,6 +16,7 @@ import json
 import math
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -51,12 +52,19 @@ def tile_xy(lat, lon):
 
 
 def fetch(url, path, data=None):
+    """Download once into the cache; busy Overpass servers are retried."""
     if path.exists():
         return
-    cmd = ["curl", "-sf", "-m", "300", "-A", "heritage-research/1.0", "-o", str(path), url]
+    part = path.with_suffix(".part")
+    cmd = ["curl", "-sf", "-m", "300", "-A", "heritage-research/1.0", "-o", str(part), url]
     if data:
         cmd[1:1] = ["--data-urlencode", "data=" + data]
-    subprocess.run(cmd, check=True)
+    for attempt in range(4):
+        if subprocess.run(cmd).returncode == 0:
+            part.rename(path)
+            return
+        time.sleep(30 * (attempt + 1))
+    sys.exit(f"download failed: {url}")
 
 
 def mosaic():
@@ -131,7 +139,7 @@ def water_mask(shape, to_px):
 
 
 def axis_frame():
-    """Real (east, north) metres of a scene point; the scene axis runs from 博愛坊 to the hall."""
+    """Maps between the scene's (x, dz) and real (lat, lon); the scene axis runs from 博愛坊 to the hall."""
     m_lat = 111_000.0
     m_lon = m_lat * math.cos(math.radians(HALL[0]))
     de, dn = (BOAI[1] - HALL[1]) * m_lon, (BOAI[0] - HALL[0]) * m_lat
@@ -155,14 +163,22 @@ def axis_frame():
         n = x * east[1] - along * north[1]
         return HALL[0] + n / m_lat, HALL[1] + e / m_lon
 
+    table = np.linspace(-20000, 20000, 40001)
+    along_of = warp(table)
+
+    def scene(lat, lon):
+        """Inverse of real: (x, dz) in the scene of a real position."""
+        e, n = (np.asarray(lon) - HALL[1]) * m_lon, (np.asarray(lat) - HALL[0]) * m_lat
+        return e * east[0] + n * east[1], np.interp(-(e * north[0] + n * north[1]), along_of, table)
+
     print(f"axis bearing {math.degrees(math.atan2(north[0], north[1])):.2f} deg, road stretch {k:.2f}")
-    return real
+    return real, scene
 
 
 def main():
     H, to_px = mosaic()
     water = water_mask(H.shape, to_px)
-    real = axis_frame()
+    real, _ = axis_frame()
     hall_px = to_px(*HALL)
     hall_asl = nd.map_coordinates(H, [[hall_px[1]], [hall_px[0]]], order=1)[0]
     offset = hall_asl - HALL_Y

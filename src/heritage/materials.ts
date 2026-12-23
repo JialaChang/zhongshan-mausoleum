@@ -16,7 +16,9 @@ export type SurfaceName =
   | "recess"
   | "wood"
   | "land"
-  | "water";
+  | "water"
+  | "cityWall"
+  | "road";
 
 /** Procedural colour / micro-height / roughness per surface. Deterministic, so reloads do not reshuffle. */
 export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
@@ -39,6 +41,9 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     // The far terrain carries its colour per vertex; this only adds texture.
     land: "#f2f0e8",
     water: "#7d949a",
+    // Ming city wall brick, weathered grey; the 1929 roads, macadam.
+    cityWall: "#8e8a80",
+    road: "#b9b19c",
   };
   const rough: Partial<Record<SurfaceName, number>> = {
     blueTile: 0.3,
@@ -51,6 +56,8 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     forest: 1,
     hedge: 1,
     water: 0.3,
+    cityWall: 0.95,
+    road: 0.97,
     granite: 0.86,
     lightGranite: 0.84,
   };
@@ -171,6 +178,12 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
       envMapIntensity: glaze ? 1.0 : name === "marble" || name === "blackMarble" ? 1.2 : 1,
     });
   }
+  // Roads lie on the terrain mesh, which only approximates the ground they were draped on.
+  Object.assign(output.road, {
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
   return {
     materials: output,
     dispose() {

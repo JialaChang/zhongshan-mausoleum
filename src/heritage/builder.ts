@@ -15,8 +15,26 @@ export type Transform = {
 };
 
 // Surfaces whose UVs are laid out in world units or carry painted images keep their UVs.
-const NO_JITTER = new Set(["lawn", "forest", "paving", "asphalt", "hedge", "land", "water"]);
-const NO_CAST = new Set(["lawn", "forest", "paving", "asphalt", "land", "water"]);
+const NO_JITTER = new Set([
+  "lawn",
+  "forest",
+  "paving",
+  "asphalt",
+  "hedge",
+  "land",
+  "water",
+  "road",
+]);
+const NO_CAST = new Set([
+  "lawn",
+  "forest",
+  "paving",
+  "asphalt",
+  "land",
+  "water",
+  "road",
+  "cityWall",
+]);
 
 /** Batch by material, with construction timing baked into each vertex.
  * Each real block/beam/tile moves on the GPU; shadows use the same motion.

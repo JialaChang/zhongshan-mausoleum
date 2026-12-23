@@ -2,6 +2,7 @@ import { HeritageBuilder } from "./builder";
 import { landscape, siteWorks, mudao, LM, zOf } from "./site";
 import { T } from "./timeline";
 import { hall, tomb, gate, pavilion, pailou } from "./buildings";
+import { city } from "./city";
 
 export { LM, zOf };
 /** The third contract's buildings are built in sequence with the camera following, so each schedule is shortened to fit. */
@@ -10,6 +11,7 @@ const K3 = 0.55;
 /** Build steps, so a caller can yield to the browser between them and report real progress. */
 export const BUILD_STEPS: ((b: HeritageBuilder) => void)[] = [
   landscape,
+  city,
   siteWorks,
   hall,
   tomb,
