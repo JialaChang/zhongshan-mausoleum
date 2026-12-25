@@ -4,7 +4,7 @@
 
 ![Sacrificial hall](docs/images/hall-exterior.jpg)
 
-The Sun Yat-sen Mausoleum (中山陵) rebuilt in the browser, stone by stone and tile by tile, in the order it was actually built between 1926 and 1931. Zijin Mountain, 明孝陵, 靈谷寺, the park buildings and the city of Nanjing round it are shown as they were in the Republican years (up to 1937), standing from the start as the setting.
+The Sun Yat-sen Mausoleum (中山陵) rebuilt in the browser, stone by stone and tile by tile, in the order it was actually built between 1926 and 1931; then, up to 1937 and the war, the park round it: its buildings rise in the years they were finished, and the pine saplings planted on the bare mountain grow into a wood.
 
 ## History
 
@@ -20,7 +20,7 @@ The mausoleum climbs its axis in 392 steps and ten platforms:
 
 ## About this work
 
-The page animates this construction. On the first visit it opens with the build, the buildings rising in the order of the three contracts (you can skip it); then you stand before the archway and walk, in first person: up the steps, through the gate and past the stele pavilion to the hall and its seated statue, and on into the tomb chamber to the recumbent figure. While walking you can still play or scrub the timeline and watch the buildings rise round you. The 步行 button switches to the view from above, and the place menu goes straight to any part of the mausoleum. 明孝陵, 靈谷寺 and the city are only backdrop: from the hall terrace you can look out over them.
+The page animates this construction. On the first visit it opens with the build, the buildings rising in the order of the three contracts, then a view from above of the park growing from 1931 to 1937 (you can skip it); then you stand before the archway and walk, in first person: up the steps, through the gate and past the stele pavilion to the hall and its seated statue, and on into the tomb chamber to the recumbent figure. While walking you can still play or scrub the timeline and watch the buildings rise round you. The 步行 button switches to the view from above, and the place menu goes straight to any part of the mausoleum. 明孝陵, 靈谷寺 and the city are only backdrop: from the hall terrace you can look out over them.
 
 Controls: on a computer, WASD or the arrow keys to move, drag to look (click to lock the pointer, Esc to release), Shift to walk faster; on a phone, the stick at the lower left to move and a drag to look.
 
@@ -29,11 +29,11 @@ Controls: on a computer, WASD or the arrow keys to move, drag to look (click to 
 This is an illustrative reconstruction with deliberate simplifications:
 
 - The tomb road is shortened from about 480 m to 130 m so that it can be viewed comfortably.
-- Trees are stylised low-poly shapes, not identified species.
+- Trees are drawn with leaf cards, by the species the sources name (檜柏, cedar, young pine, plane tree); spacing, heights and the patches of old wood are mostly estimated.
 - The surrounding Zijin Mountain and Nanjing follow measured elevation and fade into haze; water outlines are modern, and the city itself is not rebuilt.
 - The Ming city wall and the 中山大道 are traced from modern maps; the demolished stretches of wall are estimated.
 - 明孝陵, 靈谷寺 and the other park buildings are massing models placed from modern maps; some sizes come from sources and the rest are estimated. 流徽湖 is missing, since the elevation data has no lake in it.
-- Only the mausoleum (and the 中山大道, built in 1929 for the state funeral) rises on the timeline; everything round it stands from the start, whatever year it was finished. Most city road widths are estimated; the houses inside the wall are generated grey-roofed masses by an estimated density, for the distant view, not the real street blocks.
+- Only the mausoleum is built piece by piece; the buildings and city roads round it rise whole in the year they were finished. Most city road widths are estimated; the houses inside the wall are generated grey-roofed masses by an estimated density, for the distant view, not the real street blocks.
 - The total step count follows the record; some flight splits are estimated.
 - Inscriptions are extracted or traced from photographs, some set in fonts; not all are the original hand.
 - Both statues were generated with AI from photographs and are only illustrative.

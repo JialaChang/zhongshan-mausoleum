@@ -429,13 +429,13 @@ function section(w: number): Strip[] {
   ];
 }
 
-/** The city roads, draped on the ground. The 1929 中山大道, built for the state funeral, is laid on the timeline in
- * the year before it opened; the rest stand from the start. */
+/** The city roads, draped on the ground, each laid on the timeline in the year before it opened: the 1929 中山大道
+ * for the state funeral, the rest of the 首都計畫 roads up to 1936. */
 function roads(b: HeritageBuilder, f: Features) {
   for (const r of f.roads) {
     const pts = densify(r.pts, 8),
       tan = tangents(pts);
-    const start = r.year < 1930 ? progressOfYear(r.year - 0.6) : -1;
+    const start = progressOfYear(r.year - 0.6);
     for (const { mat, cross } of section(r.w)) {
       const pos: number[] = [],
         uv: number[] = [],

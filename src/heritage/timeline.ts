@@ -2,7 +2,7 @@
  *  第一部工程 (1926.1–1929 spring): sacrificial hall, tomb chamber, platforms, upper steps, retaining slopes.
  *  第二部工程 (1927.11–1929 spring): lower steps, platforms, retaining walls, drains, earthworks.
  *  第三部工程 (1929.8–1931): archway, gate, stele pavilion, enclosure wall, guard rooms.
- * The rows of cedar and juniper along the tomb road (墓道) close the sequence. */
+ * The rows of juniper along the tomb road (墓道) close the sequence. */
 export const T = {
   hallBase: 0.02,
   topFlights: 0.045,
@@ -30,6 +30,28 @@ export const T = {
   trees: 0.957,
 };
 
+/** Real calendar time is mapped onto progress piecewise; the build is not uniform in time. */
+const ANCHORS: [number, number][] = [
+  [1926, 0],
+  [1927.83, 0.5],
+  [1929.42, 0.68],
+  [1929.67, 0.69],
+  [1932, 1],
+  // 1931–37: the park round the mausoleum (陵園建設), up to the war.
+  [1937.5, 1.25],
+];
+/** Build progress at the end of the timeline: 1 is the mausoleum finished (1931), END the park in 1937. The UI
+ * works in END's fraction (0–1); the scene multiplies back. */
+export const END = 1.25;
+export const progressOfYear = (year: number) => {
+  for (let i = 1; i < ANCHORS.length; i++) {
+    const [y0, p0] = ANCHORS[i - 1],
+      [y1, p1] = ANCHORS[i];
+    if (year <= y1) return p0 + ((p1 - p0) * (year - y0)) / (y1 - y0);
+  }
+  return 1;
+};
+
 export type Stage = {
   /** Progress at which this stage ends. */
   end: number;
@@ -49,39 +71,49 @@ export const STAGES: Stage[] = [
   { end: 0.76, phase: "第三部工程", date: "民國十八年八月", note: "陵門" },
   { end: 0.875, phase: "第三部工程", date: "民國十八年至二十年", note: "碑亭與墓碑" },
   { end: 0.945, phase: "第三部工程", date: "民國十八年至二十年", note: "博愛坊與圍牆" },
-  { end: 0.995, phase: "第三部工程", date: "民國二十年", note: "墓道與雪松、檜柏" },
-  { end: 1, phase: "全部竣工", date: "民國二十年", note: "陵園告成" },
+  { end: 0.995, phase: "第三部工程", date: "民國二十年", note: "墓道與檜柏" },
+  { end: 1.0001, phase: "全部竣工", date: "民國二十年", note: "中山陵告成" },
+  {
+    end: progressOfYear(1933.9),
+    phase: "陵園建設",
+    date: "民國二十一年至二十二年",
+    note: "靈谷塔與音樂台",
+  },
+  {
+    end: progressOfYear(1936.9),
+    phase: "陵園建設",
+    date: "民國二十三年至二十五年",
+    note: "美齡宮與藏經樓",
+  },
+  { end: END + 1, phase: "陵園告成", date: "民國二十六年", note: "抗戰前夕" },
 ];
 
-/** Real calendar time is mapped onto progress piecewise; the build is not uniform in time. */
-const ANCHORS: [number, number][] = [
-  [1926, 0],
-  [1927.83, 0.5],
-  [1929.42, 0.68],
-  [1929.67, 0.69],
-  [1932, 1],
+const NUMERALS = [
+  "十五",
+  "十六",
+  "十七",
+  "十八",
+  "十九",
+  "二十",
+  "廿一",
+  "廿二",
+  "廿三",
+  "廿四",
+  "廿五",
+  "廿六",
 ];
-export const progressOfYear = (year: number) => {
-  for (let i = 1; i < ANCHORS.length; i++) {
-    const [y0, p0] = ANCHORS[i - 1],
-      [y1, p1] = ANCHORS[i];
-    if (year <= y1) return p0 + ((p1 - p0) * (year - y0)) / (y1 - y0);
-  }
-  return 1;
-};
-
-const NUMERALS = ["十五", "十六", "十七", "十八", "十九", "二十"];
-/** One tick per Republican year, 民國十五年 (1926) to 二十年 (1931). */
+/** One tick per Republican year, 民國十五年 (1926) to 二十六年 (1937); `at` in the UI's 0–1. */
 export const YEAR_TICKS = NUMERALS.map((n, i) => ({
-  label: i === 0 || i === NUMERALS.length - 1 ? `民國${n}年` : n,
-  at: progressOfYear(1926 + i),
+  label: i === 0 ? `民國${n}年` : i === NUMERALS.length - 1 ? "廿六年" : n,
+  at: progressOfYear(1926 + i) / END,
 }));
-/** Marks on the timeline: the three contract starts and the state funeral. */
+/** Marks on the timeline: the three contract starts, the state funeral, and the park; `at` in the UI's 0–1. */
 export const MARKS = [
-  { label: "第一部", at: progressOfYear(1926) },
-  { label: "第二部", at: progressOfYear(1927.83) },
-  { label: "奉安", at: progressOfYear(1929.42) },
-  { label: "第三部", at: progressOfYear(1929.67) },
+  { label: "第一部", at: progressOfYear(1926) / END },
+  { label: "第二部", at: progressOfYear(1927.83) / END },
+  { label: "奉安", at: progressOfYear(1929.42) / END },
+  { label: "第三部", at: progressOfYear(1929.67) / END },
+  { label: "陵園", at: 1 / END },
 ];
 
 /**
@@ -96,7 +128,8 @@ export const MARKS = [
  *   gate      .68  - .76
  *   pavilion  .783 - .875
  *   boai      .891 - .945
- *   overview  .952 - 1.0
+ *   overview  .952 - .995
+ *   park      1.0  - END   the park's buildings by year, trees growing, seen from above
  */
 export const SHOT_KEYS = [
   "base",
@@ -106,6 +139,7 @@ export const SHOT_KEYS = [
   "pavilion",
   "boai",
   "overview",
+  "park",
 ] as const;
 export type ShotKey = (typeof SHOT_KEYS)[number];
 export const SUBJECTS: Record<ShotKey, [number, number]> = {
@@ -115,7 +149,8 @@ export const SUBJECTS: Record<ShotKey, [number, number]> = {
   gate: [0.68, 0.76],
   pavilion: [0.783, 0.875],
   boai: [0.891, 0.945],
-  overview: [0.952, 1],
+  overview: [0.952, 0.995],
+  park: [1, END],
 };
 export const DWELL = 1,
   FLIGHT = 1.2,

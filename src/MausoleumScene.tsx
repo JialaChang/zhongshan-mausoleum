@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { installHeightFog } from "./heritage/haze";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createHeritageMaterials } from "./heritage/materials";
@@ -12,7 +13,7 @@ import { loadRegion } from "./heritage/region";
 import type { DetailView } from "./places";
 import { BUILD_STEPS, FIRST_SOLID, LM, zOf } from "./heritage/architecture";
 import { Collision, type CollisionSink } from "./collision";
-import { SHOT_KEYS, shotAt, type ShotKey } from "./heritage/timeline";
+import { END, SHOT_KEYS, SUBJECTS, shotAt, type ShotKey } from "./heritage/timeline";
 
 export type { DetailView };
 export type Mode = "walk" | "orbit";
@@ -71,10 +72,10 @@ function walkPoints() {
       under: LM.hall.y + 1.8,
     },
     tomb: {
-      x: 3.2,
-      s: LM.tomb.s + 0.6,
-      face: [0, LM.tomb.s + 0.3],
-      look: -0.35,
+      x: 2.95,
+      s: LM.tomb.s + 0.4,
+      face: [0, LM.tomb.s + 0.2],
+      look: -0.62,
       under: LM.hall.y + 2.4,
     },
   });
@@ -135,6 +136,8 @@ function shots(P: Record<DetailView, Preset>): Shot[] {
     },
     boai: { position: V(-16, LM.boai.y + 7, bz + 40), target: V(0, LM.boai.y + 7, bz) },
     overview: P.overview,
+    // 1931–37: high over the south slope, the mausoleum on the left and 靈谷寺 on the right, turning slowly.
+    park: { position: V(-260, 560, hz + 1250), target: V(480, 60, hz + 330) },
   };
   return SHOT_KEYS.map((k) => poses[k]);
 }
@@ -146,7 +149,14 @@ function followPose(
   const { from, to, t } = shotAt(p);
   out.position.lerpVectors(list[from].position, list[to].position, t);
   out.target.lerpVectors(list[from].target, list[to].target, t);
+  // Over the park the camera circles its target, a quarter turn over the six years.
+  const [p0, p1] = SUBJECTS.park;
+  if (SHOT_KEYS[from] === "park" && p > p0) {
+    const a = ((Math.min(p, p1) - p0) / (p1 - p0)) * 0.55;
+    out.position.sub(out.target).applyAxisAngle(UP, a).add(out.target);
+  }
 }
+const UP = new THREE.Vector3(0, 1, 0);
 
 export default function MausoleumScene({
   progress,
@@ -201,8 +211,38 @@ export default function MausoleumScene({
     });
     renderer.setPixelRatio(Math.min(devicePixelRatio, window.innerWidth < 700 ? 1.5 : 2));
     renderer.setClearColor(0xf4f1e9, 0);
-    // Distant hills fade into the page colour; three.js applies fog after tone mapping, so it matches exactly.
-    scene.fog = new THREE.FogExp2(0xf4f1e9, 1.65e-4);
+    // Distant hills fade into the haze at the horizon, the colour the sky dome takes there.
+    const HAZE = 0xe9e5da;
+    installHeightFog();
+    scene.fog = new THREE.FogExp2(HAZE, 1.4e-4);
+    // Sky: a dome that follows the camera, pale grey-blue overhead, warm haze at and below the horizon.
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(15000, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          zenith: { value: new THREE.Color(0x8fadc8) },
+          haze: { value: new THREE.Color(HAZE) },
+        },
+        vertexShader: `varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position.z = gl_Position.w;
+          }`,
+        fragmentShader: `uniform vec3 zenith; uniform vec3 haze; varying vec3 vDir;
+          void main() {
+            float h = max(vDir.y, 0.0);
+            gl_FragColor = vec4(mix(haze, zenith, pow(smoothstep(0.0, 1.0, h), 0.55)), 1.0);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    sky.frustumCulled = false;
+    sky.renderOrder = -1;
+    scene.add(sky);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -273,7 +313,7 @@ export default function MausoleumScene({
       const offset = p.position.clone().sub(p.target);
       controls.maxPolarAngle = Math.max(Math.PI * 0.52, offset.angleTo(camera.up) + 0.02);
     };
-    const clock = { value: progressRef.current };
+    const clock = { value: progressRef.current * END };
     const track = shots(P);
     const pose = { position: new THREE.Vector3(), target: new THREE.Vector3() };
     let materialKit: ReturnType<typeof createHeritageMaterials> | null = null,
@@ -331,7 +371,6 @@ export default function MausoleumScene({
         p.x = THREE.MathUtils.clamp(p.x, -hw, hw);
       },
     };
-    // A #walk=x,z,yaw link stands there instead of at the place's own spot, once.
     // A #walk=x,z,yaw[,look] link stands there, a #walk=<place> link at that place, once.
     let placedFrom = 1e4;
     let walkHash = /^#walk=([\w.,-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -462,7 +501,7 @@ export default function MausoleumScene({
       const frameSeconds = (now - lastNow) / 1000;
       const dt = Math.min(frameSeconds, 0.1);
       lastNow = now;
-      clock.value = progressRef.current;
+      clock.value = progressRef.current * END;
       if (walking !== (modeRef.current === "walk")) {
         walking = modeRef.current === "walk";
         controls.enabled = !walking;
@@ -569,7 +608,7 @@ export default function MausoleumScene({
           controls.maxPolarAngle = Math.PI;
         }
         transition = false;
-        followPose(track, progressRef.current, pose);
+        followPose(track, progressRef.current * END, pose);
         followed =
           pose.position.distanceToSquared(camera.position) > 1e-6 ||
           pose.target.distanceToSquared(controls.target) > 1e-6;
@@ -631,6 +670,7 @@ export default function MausoleumScene({
           camera.near = near;
           camera.updateProjectionMatrix();
         }
+        sky.position.copy(camera.position);
         renderer.render(scene, camera);
         renderedFrames++;
         needsFrame = false;

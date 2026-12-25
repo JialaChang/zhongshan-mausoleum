@@ -4,12 +4,13 @@ import { getRegion, type Features } from "./region";
 import { groundY, LM, zOf } from "./site";
 import { flip, surfaceGrid, TAU, variation } from "./geom";
 import { addMesh, densify } from "./city";
+import { progressOfYear } from "./timeline";
 
 /* The buildings round Zijin Mountain's south slope: 明孝陵 (Ming, ruined since the 1850s), and the park the
- * mausoleum grew in 1932–37 (陵園建設): pavilions, the 音樂台, the memorial cemetery at 靈谷寺, 美齡宮 and the
+ * mausoleum grew in 1931–37 (陵園建設): pavilions, the 音樂台, the memorial cemetery at 靈谷寺, 美齡宮 and the
  * observatory. They are seen from a distance, so each is a massing model: plinth, walls or columns, and a curved
- * roof. Positions come from OSM (tools/features.py); sizes from the sources in CREDITS.md, or estimated. All
- * stand from the start: only the mausoleum is built on the timeline. */
+ * roof. Positions come from OSM (tools/features.py); sizes from the sources in CREDITS.md, or estimated. The Ming
+ * buildings stand from the start; the park's rise in the years they were built, after the mausoleum. */
 
 type V2 = [number, number];
 type Site = Features["sites"][string];
@@ -18,7 +19,8 @@ const landY = (x: number, dz: number) => groundY(x, LM.hall.s - dz);
 
 /** A building's frame: u along its front, v out of the front (south when a = 0), y above its floor. */
 type Place = { x: number; dz: number; a: number; y: number; drop: number };
-function place(x: number, dz: number, a: number, w: number, d: number): Place {
+/** Sits a footprint on the ground: on its highest corner, or (`low`) on its centre, cut into the slope. */
+function place(x: number, dz: number, a: number, w: number, d: number, low = false): Place {
   const c = Math.cos(a),
     s = Math.sin(a),
     ys: number[] = [];
@@ -30,7 +32,7 @@ function place(x: number, dz: number, a: number, w: number, d: number): Place {
     [w / 2, d / 2],
   ])
     ys.push(landY(x + u * c - v * s, dz + u * s + v * c));
-  const y = Math.max(...ys);
+  const y = low ? ys[0] : Math.max(...ys);
   return { x, dz, a, y, drop: y - Math.min(...ys) + 1.5 };
 }
 /** OSM footprints give the long side's angle; a front is taken as the side nearest to facing south. */
@@ -41,10 +43,11 @@ const at = (p: Place, u: number, y: number, v: number): Point => {
   return [p.x + u * c - v * s, p.y + y, hz() + p.dz + u * s + v * c];
 };
 
-/** Build window, in build progress; parts of a building rise one after another within it. Only the mausoleum is
- * built on the timeline: everything round it stands from the start. */
+/** Build window, in build progress; parts of a building rise one after another within it. */
 type When = { t0: number; t1: number };
 const ALWAYS: When = { t0: -1, t1: -1 };
+/** Built from year y0 to y1 (decimal years). */
+const when = (y0: number, y1: number): When => ({ t0: progressOfYear(y0), t1: progressOfYear(y1) });
 /** Places parts in one building's frame, and times them within its window. */
 class Kit {
   constructor(
@@ -124,7 +127,7 @@ function roof(k: Kit, o: RoofSpec, part: number) {
   const X = o.w / 2,
     Z = o.d / 2,
     top = o.top ?? 1,
-    kick = o.kick ?? Math.min(X, Z) * 0.05,
+    kick = o.kick ?? Math.min(X, Z) * 0.09,
     cu = o.u ?? 0,
     cv = o.v ?? 0;
   let corners: V2[];
@@ -667,7 +670,22 @@ function xiaoling(b: HeritageBuilder, f: Features) {
   if (S.minglou) {
     const k = kit(S.minglou, 75, 31);
     arched(k, { len: 75, h: 16, depth: 31, arches: [[5.5, 8.5]], mat: "stone" }, 0);
+    // A moulded plinth (須彌座) of paler stone along the foot of the faces.
+    for (const sd of [-1, 1]) {
+      k.box([76, 1.8, 0.6], [0, 0.9, sd * 15.8], "lightGranite", 0, 0.95);
+      k.box([0.6, 1.8, 32], [sd * 37.8, 0.9, 0], "lightGranite", 0, 0.95);
+    }
     k.box([76, 0.8, 32], [0, 16.4, 0], "stone", 1, 0.9);
+    // The parapet round the top, crenellated on the faces (its middle left open behind the 明樓's door).
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < 24; i++) {
+        const u = -36 + (72 * (i + 0.5)) / 24;
+        if (sd < 0 && Math.abs(u) < 5) continue;
+        k.box([2, 1.4, 0.6], [u, 17.5, sd * 15.6], "stone", 1, 0.92);
+      }
+      for (let i = 0; i < 10; i++)
+        k.box([0.6, 1.4, 2], [sd * 37.6, 17.5, -14 + (28 * (i + 0.5)) / 10], "stone", 1, 0.92);
+    }
     const kk = new Kit(b, { ...k.p, y: k.p.y + 16.8, drop: 0 }, ALWAYS);
     arched(
       kk,
@@ -711,54 +729,124 @@ function xiaoling(b: HeritageBuilder, f: Features) {
 
 function linggu(b: HeritageBuilder, f: Features) {
   const S = f.sites;
-  // 無梁殿 (1381): the vaulted brick hall, 53.8 by 37.9 m and 22 m high, five arched openings in front, a
-  // double hip-gable roof. In 1931–35 it became the cemetery's memorial hall.
+  // 無梁殿 (1381): the vaulted brick hall, 53.8 by 37.9 m and 22 m high, with a 月台 in front. Its south face has
+  // three arched doors and a window either side; brick brackets under both eaves of a double hip-gable roof of
+  // grey tiles, and three white stupas on the ridge. In 1931 it became the cemetery's memorial hall (正氣堂).
   if (S.wuliangdian) {
     const s = S.wuliangdian,
-      k = new Kit(b, place(s.x, s.dz, facing(s.a), 54, 30), ALWAYS);
-    k.plinth(58, 34, 1.5);
+      k = new Kit(b, place(s.x, s.dz, facing(s.a), 54, 38), ALWAYS);
+    k.plinth(58, 40, 1.5);
+    k.box([34, 1.5 + k.p.drop, 12], [0, (1.5 - k.p.drop) / 2, 25], "granite", 0, 0.9);
     const kk = new Kit(b, { ...k.p, y: k.p.y + 1.5, drop: 0 }, ALWAYS);
     arched(
       kk,
       {
         len: 53.8,
         h: 13,
-        depth: 30,
+        depth: 36,
         arches: [
-          [4.6, 7.4],
-          [4.6, 7.4],
-          [5.4, 8.6],
-          [4.6, 7.4],
-          [4.6, 7.4],
+          [3.2, 5.2],
+          [4.8, 7.6],
+          [5.6, 8.8],
+          [4.8, 7.6],
+          [3.2, 5.2],
         ],
         mat: "cityWall",
       },
       1,
     );
-    roof(kk, { w: 58, d: 34, y: 13, h: 3, mat: "greyTile", top: 0.42 }, 2);
-    kk.box([46, 3.4, 22], [0, 14.4, 0], "cityWall", 3);
-    roof(kk, { w: 51, d: 27, y: 16.2, h: 6, mat: "greyTile" }, 3);
-  }
-  // The temple's own halls, moved east of the cemetery in 1929–31 (layout estimated).
-  if (S.linggusi) {
-    const s = S.linggusi;
-    for (const [v, w, d, h] of [
-      [30, 14, 9, 5],
-      [8, 20, 12, 6.5],
-      [-18, 18, 11, 6],
+    /** A band of brick brackets round a w × d block at height y. */
+    const brackets = (w: number, d: number, y: number, part: number) => {
+      for (const [len, other, along] of [
+        [w, d, true],
+        [d, w, false],
+      ] as [number, number, boolean][]) {
+        const n = Math.floor(len / 1.8);
+        for (let i = 0; i <= n; i++)
+          for (const sd of [-1, 1]) {
+            const t = -len / 2 + (len * i) / n;
+            kk.box(
+              [0.7, 0.55, 0.7],
+              along ? [t, y, sd * (other / 2 + 0.3)] : [sd * (other / 2 + 0.3), y, t],
+              "stone",
+              part,
+              0.85,
+            );
+          }
+      }
+    };
+    brackets(53.8, 36, 12.7, 2);
+    roof(kk, { w: 58, d: 40, y: 13, h: 3, mat: "greyTile", top: 0.42 }, 2);
+    kk.box([46, 3.4, 26], [0, 14.4, 0], "cityWall", 3);
+    brackets(46, 26, 15.8, 3);
+    roof(kk, { w: 51, d: 31, y: 16.2, h: 5.8, mat: "greyTile" }, 3);
+    // Three white stupas on the ridge.
+    for (const [u, sc] of [
+      [-13, 0.8],
+      [0, 1],
+      [13, 0.8],
     ]) {
-      const c = Math.cos(facing(s.a)),
-        sn = Math.sin(facing(s.a));
-      const k = new Kit(b, place(s.x - v * sn, s.dz + v * c, facing(s.a), w, d), ALWAYS);
-      hall(k, { w, d, h, wall: "plaster", tile: "greyTile", columns: "redWall" });
+      const y0 = 16.2 + 5.8 + 0.2;
+      kk.cyl(0.9 * sc, 0.8 * sc, [u, y0, 0], "marble", 3, 8);
+      b.sphere(
+        kk.at(u, y0 + 1.3 * sc, 0),
+        [0.75 * sc, 0.85 * sc, 0.75 * sc],
+        "marble",
+        kk.start(3),
+        {
+          duration: kk.dur,
+          lift: 0.3,
+        },
+      );
+      kk.cyl(0.32 * sc, 2.4 * sc, [u, y0 + 1.9 * sc, 0], "marble", 3, 8, 0.06);
     }
+  }
+  // The temple itself, moved east of the cemetery in 1929–31: a gate, a 天王殿 and a double-roofed main hall
+  // on one axis, with side wings, inside a yellow wall as Jiangnan temples have (layout estimated).
+  if (S.linggusi) {
+    const s = S.linggusi,
+      a = facing(s.a),
+      c = Math.cos(a),
+      sn = Math.sin(a),
+      w = when(1929.3, 1931);
+    const kitAt = (u: number, v: number, wd: number, dp: number) =>
+      new Kit(b, place(s.x + u * c - v * sn, s.dz + u * sn + v * c, a, wd, dp), w);
+    for (const [v, wd, dp, h, dbl] of [
+      [33, 12, 8, 5, false],
+      [14, 18, 10, 6, false],
+      [-10, 24, 15, 7.5, true],
+    ] as [number, number, number, number, boolean][])
+      hall(kitAt(0, v, wd, dp), {
+        w: wd,
+        d: dp,
+        h,
+        wall: "ochre",
+        tile: "greyTile",
+        columns: "redWall",
+        double: dbl,
+        plinth: dbl ? 1.6 : 1,
+      });
+    for (const u of [-19, 19])
+      hall(kitAt(u, 2, 8, 26), { w: 8, d: 26, h: 4.5, wall: "ochre", tile: "greyTile" });
+    // The enclosing wall: yellow, with a grey coping, broken by the gate.
+    const wall = (u: number, v: number, len: number, along: boolean) => {
+      const k = kitAt(u, v, along ? len : 1, along ? 1 : len);
+      const dd = 3.2 + k.p.drop;
+      k.box(along ? [len, dd, 0.8] : [0.8, dd, len], [0, 3.2 - dd / 2, 0], "ochre", 0);
+      k.box(along ? [len + 0.4, 0.4, 1.4] : [1.4, 0.4, len + 0.4], [0, 3.4, 0], "greyTile", 0, 0.8);
+    };
+    wall(-15.5, 37, 19, true);
+    wall(15.5, 37, 19, true);
+    wall(0, -25, 50, true);
+    wall(-25, 6, 62, false);
+    wall(25, 6, 62, false);
   }
   // 紅山門, the cemetery's gate: three arches and a roof (rebuilt 1932; size estimated).
   if (S.hongshanmen) {
     const s = S.hongshanmen,
-      k = new Kit(b, place(s.x, s.dz, 0, 24, 9), ALWAYS);
+      k = new Kit(b, place(s.x, s.dz, 0, 24, 9), when(1932, 1932.9));
     k.plinth(25, 10, 0.8);
-    const kk = new Kit(b, { ...k.p, y: k.p.y + 0.8, drop: 0 }, ALWAYS);
+    const kk = new Kit(b, { ...k.p, y: k.p.y + 0.8, drop: 0 }, when(1932, 1932.9));
     arched(
       kk,
       {
@@ -774,50 +862,110 @@ function linggu(b: HeritageBuilder, f: Features) {
       },
       1,
     );
-    roof(kk, { w: 27, d: 12, y: 7.5, h: 3.4, mat: "greenTile" }, 3);
+    // A white stone 須彌座 along its foot, a painted frieze and a band of brackets under the eaves.
+    for (const sd of [-1, 1])
+      kk.box([24.4, 1.1, 0.5], [0, 0.55, sd * 4.6], "lightGranite", 1, 0.95);
+    kk.box([24.3, 0.9, 9.3], [0, 7.05, 0], "blueTile", 2, 0.9);
+    for (let i = 0; i < 13; i++)
+      for (const sd of [-1, 1])
+        kk.box([0.6, 0.5, 0.6], [-11.4 + 1.9 * i, 7.75, sd * 4.85], "greenTile", 2, 0.8);
+    roof(kk, { w: 27, d: 12, y: 8, h: 3.4, mat: "greenTile", gable: 0.45 }, 3);
   }
-  // 松風閣 (1932–34), the memorial hall up the axis: two storeys under a green roof (estimated).
+  // 松風閣 (1931–33, 茂飛), the memorial hall up the axis: 41.7 by 19.7 m, two storeys and 10 m high, a verandah
+  // all round and a double roof of blue glazed tiles.
   if (S.songfengge) {
     const s = S.songfengge;
-    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 38, 12), ALWAYS), {
-      w: 38,
-      d: 12,
+    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 41.7, 19.7), when(1932.3, 1934)), {
+      w: 41.7,
+      d: 19.7,
       h: 10,
       wall: "plaster",
-      tile: "greenTile",
+      tile: "blueTile",
       columns: "redWall",
       plinth: 1.6,
       storeys: 2,
+      double: true,
     });
   }
-  // 靈谷塔 (1931–33): nine storeys of reinforced concrete and granite on an octagon, 60 m, green-tiled eaves
-  // and a balcony at every floor.
+  // 靈谷塔 (1931–33, 茂飛 and 董大酉): nine storeys on an octagon, about 60 m. Each storey is a cream wall
+  // with pale blue panels and a round-headed window on every face, a green-tiled eave edged in blue, and a
+  // balcony with a white balustrade round the storey above; a steep roof and a tall finial on top.
   if (S.lingguta) {
     const s = S.lingguta,
-      k = new Kit(b, place(s.x, s.dz, 0, 16, 16), ALWAYS, 12);
-    k.cyl(10, 1.6 + k.p.drop, [0, -k.p.drop, 0], "granite", 0, 8, 10, 0.9);
+      k = new Kit(b, place(s.x, s.dz, 0, 18, 18), when(1931.5, 1933.5), 12);
+    const C = Math.cos(Math.PI / 8),
+      half = Math.sin(Math.PI / 8);
+    /** One box on each of the eight faces, `d` out from the axis, `len` along the face. */
+    const ring8 = (d: number, size: Point, y: number, mat: string, part: number, shade = 1) => {
+      for (let f = 0; f < 8; f++) {
+        const phi = Math.PI / 8 + (f * Math.PI) / 4;
+        k.box(size, [d * Math.sin(phi), y, d * Math.cos(phi)], mat, part, shade, phi);
+      }
+    };
+    k.cyl(10.5, 1.6 + k.p.drop, [0, -k.p.drop, 0], "granite", 0, 8, 10.5, 0.9);
+    ring8(10.5 * C + 0.1, [2 * 10.5 * half, 0.9, 0.2], 1.6 + 0.45, "lightGranite", 0, 0.95);
     let y = 1.6;
     for (let i = 0; i < 9; i++) {
-      const r = 6.6 - i * 0.36,
-        h = i ? 5 : 6.6;
-      k.cyl(r, h - 1.1, [0, y, 0], "plaster", i + 1, 8, r);
-      if (i) k.cyl(r + 1.0, 0.3, [0, y, 0], "granite", i + 1, 8, r + 1.0, 0.95);
+      const r = 7 - i * 0.36,
+        h = i ? 5 : 6.8,
+        part = i + 1;
+      const faceD = r * C,
+        faceL = 2 * r * half;
+      k.cyl(r, h, [0, y, 0], "plaster", part, 8, r, 0.98);
+      // Panels and windows, on every face.
+      ring8(faceD + 0.03, [faceL * 0.62, h * 0.5, 0.1], y + h * 0.46, "paleBlue", part);
+      ring8(
+        faceD + 0.08,
+        [Math.min(1.5, faceL * 0.3), h * 0.34, 0.1],
+        y + h * 0.42,
+        "recess",
+        part,
+        0.8,
+      );
+      // Eave: a blue-edged skirt of green tiles from just under the storey's top up to the balcony above.
+      const er = r + 2.1;
+      k.cyl(er, 0.22, [0, y + h - 1.05, 0], "blueTile", part, 8, er, 0.9);
       roof(
         k,
         {
           sides: 8,
-          w: 2 * (r + 2.1),
+          w: 2 * er,
           d: 0,
-          y: y + h - 1.1,
-          h: 1.5,
+          y: y + h - 0.85,
+          h: i < 8 ? 1.25 : 6.5,
           mat: "greenTile",
-          top: i < 8 ? 0.6 : 1,
+          top: i < 8 ? 0.62 : 1,
+          kick: 0.5,
         },
-        i + 2,
+        part + 1,
       );
-      y += h;
+      y += h + 0.35;
+      if (i === 8) break;
+      // The balcony of the storey above: a floor ring and a white balustrade on the octagon's faces.
+      const br = r - 0.36 + 1.5,
+        bd = br * C,
+        bl = 2 * br * half;
+      k.cyl(br, 0.3, [0, y - 0.3, 0], "lightGranite", part + 1, 8, br, 0.95);
+      ring8(bd, [bl, 0.14, 0.18], y + 0.95, "lightGranite", part + 1);
+      ring8(bd, [bl, 0.12, 0.16], y + 0.2, "lightGranite", part + 1, 0.9);
+      for (let f = 0; f < 8; f++) {
+        const phi = Math.PI / 8 + (f * Math.PI) / 4;
+        for (const t of [-0.33, 0, 0.33]) {
+          const u = bd * Math.sin(phi) + t * bl * Math.cos(phi),
+            v = bd * Math.cos(phi) - t * bl * Math.sin(phi);
+          k.box([0.14, 0.8, 0.14], [u, y + 0.55, v], "lightGranite", part + 1);
+        }
+      }
     }
-    k.cyl(0.35, 6, [0, y + 0.3, 0], "bronze", 11, 8, 0.12);
+    // Finial: a bronze spire with rings.
+    const top = y + 6.2;
+    k.cyl(0.32, 6.5, [0, top - 0.6, 0], "bronze", 11, 8, 0.06);
+    for (const [dy, rr] of [
+      [0.6, 0.55],
+      [1.4, 0.45],
+      [2.1, 0.38],
+    ])
+      k.cyl(rr, 0.2, [0, top + dy, 0], "bronze", 11, 8, rr);
   }
 }
 
@@ -825,78 +973,145 @@ function linggu(b: HeritageBuilder, f: Features) {
 
 function mausoleumPark(b: HeritageBuilder, f: Features) {
   const S = f.sites;
-  // 音樂台 (1932–33, 關頌聲 and 楊廷寶): a lawn of 50 m radius rising from a stage, the screen wall behind it
-  // facing north (16.7 m wide, 11.3 m high, in five panels), a crescent pool between, and a pergola on the rim.
+  // 音樂台 (1932–33, 楊廷寶): a lawn of about 57 m radius sloping down to an arc-shaped stage (22 by 13.3 m), cut
+  // by three curved paths and five radial flights; behind the stage a screen wall (照壁) about 16.7 m wide and
+  // 11.3 m high, slightly concave to throw the sound forward, on a 須彌座 with a band of clouds along its top;
+  // a crescent lotus pool before the stage; and a wisteria pergola about 6 m wide round the lawn's rim.
   if (S.yinyuetai) {
     const s = S.yinyuetai,
-      w = ALWAYS;
+      w = when(1932.5, 1933.6);
     const cx = s.x - Math.sin(s.a) * (s.d / 2),
       cz = s.dz + Math.cos(s.a) * (s.d / 2);
-    const p = place(cx, cz, s.a, 20, 10),
+    const p = place(cx, cz, s.a, 22, 14, true),
       k = new Kit(b, p, w, 4);
+    const R = 56.7,
+      arc = (r: number, t: number): V2 => {
+        const [x, , zz] = at(p, r * Math.sin(t), 0, -r * Math.cos(t));
+        return [x, zz - hz()];
+      };
     // The lawn: a fan opening north, draped on the ground.
-    const R = 50,
-      fan = surfaceGrid(16, 8, (fu, fv) => {
-        const t = -Math.PI / 2 + Math.PI * fu,
-          r = 8 + (R - 8) * fv,
-          u = r * Math.sin(t),
-          v = -r * Math.cos(t);
-        const [x, , zz] = at(p, u, 0, v);
-        const dz = zz - hz();
-        return [x, landY(x, dz) + 0.35, zz];
-      });
+    const fan = surfaceGrid(18, 9, (fu, fv) => {
+      const t = -Math.PI / 2 + Math.PI * fu,
+        r = 9 + (R - 9) * fv,
+        [x, dz] = arc(r, t);
+      return [x, landY(x, dz) + 0.35, hz() + dz];
+    });
     if (fan.getAttribute("normal").getY(20) < 0) flip(fan);
     k.add(fan, "lawn", 0);
     fan.dispose();
-    for (let i = 1; i <= 4; i++) {
-      const r = 8 + i * 10;
-      const ringPts: V2[] = [];
-      for (let j = 0; j <= 24; j++) {
-        const t = -Math.PI / 2 + (Math.PI * j) / 24;
-        const [x, , zz] = at(p, r * Math.sin(t), 0, -r * Math.cos(t));
-        ringPts.push([x, zz - hz()]);
-      }
-      ribbon(b, ringPts, 1.4, "paving", w.t0, 0.45);
+    for (const r of [22, 36, 50]) {
+      const pts: V2[] = [];
+      for (let j = 0; j <= 30; j++) pts.push(arc(r, -Math.PI / 2 + (Math.PI * j) / 30));
+      ribbon(b, pts, 2, "paving", w.t0, 0.45);
     }
-    k.plinth(22, 10, 1.2, "granite", 1);
-    const panels = [8.6, 10, 11.3, 10, 8.6];
-    panels.forEach((h, i) => {
-      const u = (i - 2) * 3.34;
-      k.box([3.34, h, 1.4], [u, 1.2 + h / 2, 5.6], "lightGranite", 2);
-      roof(k, { w: 4.2, d: 2.4, y: 1.2 + h, h: 0.8, mat: "blueTile", u, v: 5.6 }, 3);
+    for (const t of [-1.05, -0.52, 0, 0.52, 1.05]) {
+      const pts: V2[] = [];
+      for (let j = 0; j <= 12; j++) pts.push(arc(12 + ((R - 12) * j) / 12, t));
+      ribbon(b, pts, 2, "paving", w.t0, 0.47);
+    }
+    // Stage and its arc-fronted apron.
+    k.plinth(22, 13.3, 1.6, "granite", 1);
+    for (let j = 0; j < 9; j++) {
+      const t = -1.1 + (2.2 * (j + 0.5)) / 9;
+      k.box(
+        [3.1, 0.6, 1.6],
+        [9.4 * Math.sin(t), 0.3, -9.4 * Math.cos(t) + 4],
+        "lightGranite",
+        1,
+        0.95,
+        t,
+      );
+    }
+    // The screen wall: segments on a shallow arc, highest in the middle, on a moulded base.
+    const Rw = 22,
+      heights = [9.4, 10.2, 10.9, 11.3, 10.9, 10.2, 9.4],
+      seg = 16.7 / heights.length,
+      v0 = 5.8;
+    heights.forEach((h, j) => {
+      const th = ((j - 3) * seg) / Rw,
+        u = Rw * Math.sin(th),
+        v = v0 - Rw * (1 - Math.cos(th));
+      k.box([seg + 0.25, 1.4, 2.6], [u, 1.6 + 0.7, v + 0.2], "lightGranite", 2, 0.92, th);
+      k.box([seg + 0.05, h - 1.4, 1.5], [u, 1.6 + 1.4 + (h - 2.4) / 2, v], "granite", 2, 1, th);
+      // The band of clouds: a deeper cap with a row of carved knobs.
+      k.box([seg + 0.15, 1.0, 1.9], [u, 1.6 + h - 0.5, v], "lightGranite", 3, 0.96, th);
+      for (const f of [-0.3, 0, 0.3])
+        k.box(
+          [0.5, 0.55, 0.3],
+          [u + f * seg * Math.cos(th), 1.6 + h - 0.45, v - 1.0 - f * seg * Math.sin(th)],
+          "lightGranite",
+          3,
+          0.85,
+          th,
+        );
     });
-    const pool: V2[] = [];
-    for (let j = 0; j <= 16; j++) {
-      const t = -1.1 + (2.2 * j) / 16;
-      const [x, , zz] = at(p, 11 * Math.sin(t), 0, -11 * Math.cos(t));
-      pool.push([x, zz - hz()]);
+    // Three dragon heads projecting under the clouds, and pylons at the ends.
+    for (const j of [-2, 0, 2]) {
+      const th = (j * seg) / Rw;
+      k.box(
+        [0.8, 0.8, 1.4],
+        [Rw * Math.sin(th), 1.6 + heights[3 + j] - 1.6, v0 - Rw * (1 - Math.cos(th)) - 1.2],
+        "granite",
+        3,
+        0.8,
+        th,
+      );
     }
-    ribbon(b, pool, 2.6, "water", w.t0 + 0.004, 0.42);
-    for (let j = 0; j <= 18; j++) {
-      const t = -Math.PI / 2 + (Math.PI * j) / 18;
-      for (const r of [R + 1.5, R + 4.5]) {
-        const [x, , zz] = at(p, r * Math.sin(t), 0, -r * Math.cos(t));
-        const dz = zz - hz();
+    for (const sd of [-1, 1]) {
+      const th = (sd * 3.6 * seg) / Rw;
+      k.box(
+        [1.4, 9, 2.4],
+        [Rw * Math.sin(th), 1.6 + 4.5, v0 - Rw * (1 - Math.cos(th))],
+        "lightGranite",
+        2,
+        0.95,
+        th,
+      );
+    }
+    // The crescent lotus pool.
+    const pool: V2[] = [];
+    for (let j = 0; j <= 20; j++) pool.push(arc(12.7, -1.15 + (2.3 * j) / 20));
+    ribbon(b, pool, 3, "water", w.t0 + 0.004, 0.42);
+    // The pergola: two rings of columns 6 m apart with cross beams, round the rim.
+    for (let j = 0; j <= 36; j++) {
+      const t = -Math.PI / 2 + (Math.PI * j) / 36;
+      for (const r of [R + 1, R + 7]) {
+        const [x, dz] = arc(r, t);
         b.cylinder(
-          0.25,
-          0.25,
+          0.22,
+          0.22,
           3.4,
-          [x, landY(x, dz) + 1.7, zz],
+          [x, landY(x, dz) + 1.7, hz() + dz],
           "lightGranite",
           k.start(3),
           { duration: k.dur, lift: 0.3 },
           6,
         );
       }
-      if (j < 18) {
-        const tm = t + Math.PI / 36,
-          [x, , zz] = at(p, (R + 3) * Math.sin(tm), 0, -(R + 3) * Math.cos(tm));
-        b.box([0.5, 0.35, 4], [x, landY(x, zz - hz()) + 3.5, zz], "wood", k.start(3), {
-          r: [0, -s.a - tm, 0],
-          duration: k.dur,
-          lift: 0.3,
-          shade: 0.8,
-        });
+      const [x, dz] = arc(R + 4, t);
+      b.box([0.35, 0.3, 7.4], [x, landY(x, dz) + 3.5, hz() + dz], "lightGranite", k.start(3), {
+        r: [0, -s.a - t, 0],
+        duration: k.dur,
+        lift: 0.3,
+        shade: 0.9,
+      });
+    }
+    for (const r of [R + 1, R + 7]) {
+      for (let j = 0; j < 36; j++) {
+        const t = -Math.PI / 2 + (Math.PI * (j + 0.5)) / 36,
+          [x, dz] = arc(r, t);
+        b.box(
+          [0.25, 0.3, (Math.PI * r) / 36 + 0.2],
+          [x, landY(x, dz) + 3.75, hz() + dz],
+          "wood",
+          k.start(3),
+          {
+            r: [0, -s.a - t + Math.PI / 2, 0],
+            duration: k.dur,
+            lift: 0.3,
+            shade: 0.8,
+          },
+        );
       }
     }
   }
@@ -904,9 +1119,9 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // and 12.6 m.
   if (S.guanghuating) {
     const s = S.guanghuating,
-      k = new Kit(b, place(s.x, s.dz, 0, 22, 22), ALWAYS);
+      k = new Kit(b, place(s.x, s.dz, 0, 22, 22), when(1931.8, 1934));
     k.plinth(22, 22, 1.2, "granite", 0);
-    const kk = new Kit(b, { ...k.p, y: k.p.y + 1.2, drop: 0 }, ALWAYS);
+    const kk = new Kit(b, { ...k.p, y: k.p.y + 1.2, drop: 0 }, when(1931.8, 1934));
     pavilion(kk, {
       w: 12.6,
       h: 11,
@@ -920,7 +1135,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 仰止亭 (1932, 劉敦楨): square, 5 m, 6.7 m high, one eave of blue tiles.
   if (S.yangzhiting) {
     const s = S.yangzhiting;
-    pavilion(new Kit(b, place(s.x, s.dz, 0, 8, 8), ALWAYS), {
+    pavilion(new Kit(b, place(s.x, s.dz, 0, 8, 8), when(1932, 1932.8)), {
       w: 5,
       h: 6.7,
       sides: 4,
@@ -932,7 +1147,7 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
   // 行健亭 (1933, 趙深): square, 9.3 m, 12 m high, two eaves.
   if (S.xingjianting) {
     const s = S.xingjianting;
-    pavilion(new Kit(b, place(s.x, s.dz, 0, 12, 12), ALWAYS), {
+    pavilion(new Kit(b, place(s.x, s.dz, 0, 12, 12), when(1933, 1933.9)), {
       w: 9.3,
       h: 12,
       sides: 4,
@@ -942,32 +1157,34 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
       double: true,
     });
   }
-  // 流徽榭 (1932–33): a waterside hall, 14 by 10 m, open on columns, on the west shore of 流徽湖. The lake
-  // (dammed in 1932) is not in the elevation data, so it is left out.
+  // 流徽榭 (1932, 顧文鈺): a waterside hall, about 13 by 9 m, open on blue columns under a white rolled roof, on
+  // the west shore of 流徽湖. The lake (dammed in 1932) is not in the elevation data, so it is left out.
   const lake = f.paths.liuhuihu?.[0];
   if (lake) {
     let west = lake[0];
     for (const p of lake) if (p[0] < west[0]) west = p;
-    const k = new Kit(b, place(west[0] + 4, west[1], 0, 14, 10), ALWAYS);
+    const k = new Kit(b, place(west[0] + 4, west[1], 0, 13, 9), when(1932.5, 1933.5));
     hall(k, {
-      w: 14,
-      d: 10,
+      w: 13,
+      d: 9,
       h: 4,
       wall: "recess",
-      tile: "blueTile",
-      columns: "plaster",
+      tile: "lightGranite",
+      columns: "blueTile",
       plinth: 0.8,
       roofH: 2.4,
     });
   }
-  // 藏經樓 (1935–36): the sutra library between the mausoleum and 靈谷寺, two storeys under a double green roof
-  // (size and position estimated).
+  // 藏經樓 (1934–36, 盧奉璋): the sutra library between the mausoleum and 靈谷寺, 21.2 m wide and 31.8 m deep,
+  // three storeys and 20.8 m high under a double hip-gable roof of green tiles.
   if (S.cangjinglou) {
     const s = S.cangjinglou;
-    hall(new Kit(b, place(s.x, s.dz, 0, 30, 18), ALWAYS), {
-      w: 30,
-      d: 18,
-      h: 10,
+    // Deeper than wide: the hall is laid along the axis, so its ridge runs north–south.
+    hall(new Kit(b, place(s.x, s.dz, Math.PI / 2, 31.8, 21.2), when(1935, 1936.6)), {
+      w: 31.8,
+      d: 21.2,
+      h: 11,
+      storeys: 3,
       wall: "plaster",
       tile: "greenTile",
       columns: "redWall",
@@ -975,24 +1192,42 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
       double: true,
     });
   }
-  // 美齡宮, the chairman's residence (1931–34): three storeys under one green-glazed hip-gable roof.
+  // 美齡宮, the chairman's residence (1931–34, 趙志遊): three storeys of yellow brick under a double hip-gable
+  // roof of green glazed tiles, and a porch on the south front: red columns, painted beams, its own green roof.
   if (S.meilinggong) {
-    const s = S.meilinggong;
-    hall(new Kit(b, place(s.x, s.dz, facing(s.a), 34, 22), ALWAYS), {
+    const s = S.meilinggong,
+      k = new Kit(b, place(s.x, s.dz, facing(s.a), 34, 30), when(1931.8, 1934.5));
+    hall(k, {
       w: 34,
       d: 22,
       h: 12,
-      wall: "plaster",
+      wall: "ochre",
       tile: "greenTile",
       plinth: 2.2,
-      roofH: 7,
+      roofH: 7.5,
       storeys: 3,
+      double: true,
     });
+    const pv = 11 + 3.2,
+      pl = 2.2;
+    // White string courses between the floors, and the balustrade round the terrace it stands on.
+    for (const f of [1, 2]) k.box([34.3, 0.35, 22.3], [0, pl + 4 * f, 0], "plaster", 1);
+    for (const side of [-1, 1]) {
+      k.box([36, 0.9, 0.3], [0, pl + 0.45, side * 11.85], "lightGranite", 1);
+      k.box([0.3, 0.9, 23.7], [side * 17.85, pl + 0.45, 0], "lightGranite", 1);
+    }
+    k.box([14, pl + k.p.drop, 7], [0, (pl - k.p.drop) / 2, pv], "granite", 1, 0.9);
+    for (const u of [-5.6, -1.9, 1.9, 5.6])
+      for (const v of [pv - 2.6, pv + 2.6]) k.cyl(0.35, 4.6, [u, pl, v], "redWall", 2);
+    // Painted beams: a blue-green band under the porch roof.
+    k.box([13, 0.9, 6.2], [0, pl + 5, pv], "blueTile", 2, 0.9);
+    roof(k, { w: 15.5, d: 8, y: pl + 5.4, h: 2.2, mat: "greenTile", v: pv }, 3);
   }
-  // 紫金山天文台 (1931–34), on 天堡峰: granite buildings under three domes (layout estimated).
+  // 紫金山天文台 (1931–34), on 天堡峰: granite buildings under three silvery domes on towers, reached up a
+  // long flight of steps through a stone 牌坊 (layout estimated).
   if (S.observatory) {
     const s = S.observatory,
-      w = ALWAYS;
+      w = when(1931.5, 1934.5);
     const k = new Kit(b, place(s.x, s.dz, facing(s.a), 30, 14), w);
     hall(k, {
       w: 30,
@@ -1014,11 +1249,42 @@ function mausoleumPark(b: HeritageBuilder, f: Features) {
         place(at(k.p, u, 0, v)[0], at(k.p, u, 0, v)[2] - hz(), 0, 2 * r + 2, 2 * r + 2),
         w,
       );
-      kk.cyl(r, 6 + kk.p.drop, [0, -kk.p.drop, 0], "granite", 2, 16);
-      b.sphere(kk.at(0, 6, 0), [r, r, r], "lightGranite", kk.start(3), {
+      kk.cyl(r + 0.8, 1.2 + kk.p.drop, [0, -kk.p.drop, 0], "granite", 1, 16);
+      kk.cyl(r, 8, [0, 1.2, 0], "granite", 2, 16);
+      kk.cyl(r + 0.4, 0.6, [0, 9.2, 0], "lightGranite", 2, 16);
+      b.sphere(kk.at(0, 9.8, 0), [r, r * 0.9, r], "plaster", kk.start(3), {
         duration: kk.dur,
         lift: 0.3,
       });
+      // The shutter slit.
+      kk.box([1.1, r * 0.85, 0.3], [0, 9.8 + r * 0.42, -r * 0.55], "recess", 3, 0.8);
+    }
+    // The 牌坊 below the main building, and the steps up to it.
+    const kg = new Kit(
+      b,
+      place(at(k.p, 0, 0, 30)[0], at(k.p, 0, 0, 30)[2] - hz(), k.p.a, 14, 3),
+      w,
+    );
+    const kgb = new Kit(b, { ...kg.p, drop: 0 }, w);
+    arched(
+      kgb,
+      {
+        len: 14,
+        h: 7,
+        depth: 1.6,
+        arches: [
+          [2.4, 4.2],
+          [3.2, 5.4],
+          [2.4, 4.2],
+        ],
+        mat: "lightGranite",
+      },
+      1,
+    );
+    roof(kgb, { w: 15.5, d: 3, y: 7, h: 1.4, mat: "blueTile" }, 3);
+    for (let i = 0; i < 8; i++) {
+      const v0 = 9 + i * 2.4;
+      k.box([6, 0.5 + k.p.drop, 2.4], [0, -i * 0.4 - k.p.drop / 2, v0], "granite", 0, 0.9);
     }
   }
 }

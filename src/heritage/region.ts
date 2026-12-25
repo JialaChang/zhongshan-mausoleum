@@ -72,10 +72,52 @@ export async function loadRegion(base: string) {
         .then((r) => r.json() as Promise<Features>)
         .catch(() => null),
     ]);
+    if (features) grade(core, features);
     region = { core, far, features };
   } catch (e) {
     console.warn("terrain unavailable", e);
     region = null;
+  }
+}
+
+/** The 音樂台 lawn was graded into an even bowl; the elevation grid, 25 m a cell, also tilts it sideways. Over a
+ * disc round the stage the ground becomes a plane that keeps only its fall along the stage's axis, faded back
+ * into the real ground beyond. */
+function grade(g: Grid, f: Features) {
+  const s = f.sites.yinyuetai;
+  if (!s) return;
+  const cx = s.x - Math.sin(s.a) * (s.d / 2),
+    cz = s.dz + Math.cos(s.a) * (s.d / 2),
+    ax = -Math.sin(s.a),
+    az = Math.cos(s.a),
+    r0 = 72,
+    r1 = 110,
+    step = (2 * g.half) / (g.size - 1);
+  const cells: { k: number; d: number; v: number }[] = [];
+  for (let j = 0; j < g.size; j++)
+    for (let i = 0; i < g.size; i++) {
+      const x = -g.half + i * step,
+        dz = -g.half + j * step,
+        d = Math.hypot(x - cx, dz - cz);
+      if (d < r1) cells.push({ k: j * g.size + i, d, v: (x - cx) * ax + (dz - cz) * az });
+    }
+  const inner = cells.filter((c) => c.d < r0);
+  if (inner.length < 3) return;
+  // Least squares h = m + slope * v over the disc.
+  const n = inner.length,
+    mv = inner.reduce((a, c) => a + c.v, 0) / n,
+    mh = inner.reduce((a, c) => a + g.h[c.k], 0) / n;
+  let num = 0,
+    den = 0;
+  for (const c of inner) {
+    num += (c.v - mv) * (g.h[c.k] - mh);
+    den += (c.v - mv) ** 2;
+  }
+  const slope = den ? num / den : 0;
+  for (const c of cells) {
+    const plane = mh + slope * (c.v - mv),
+      t = c.d < r0 ? 1 : 1 - (c.d - r0) / (r1 - r0);
+    g.h[c.k] += (plane - g.h[c.k]) * t * t * (3 - 2 * t);
   }
 }
 

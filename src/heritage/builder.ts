@@ -57,6 +57,7 @@ export class HeritageBuilder {
     material: string;
     matrices: THREE.Matrix4[];
     colors: THREE.Color[];
+    cast: boolean;
   }[] = [];
   constructor(
     readonly materials: Record<string, THREE.MeshStandardMaterial>,
@@ -123,22 +124,31 @@ export class HeritageBuilder {
     this.batches.get(material)!.push(g);
     this.pieces++;
   }
-  /** Many copies of one geometry, standing from the start (start -1), drawn as one InstancedMesh; for the city's
-   * houses, too many to merge. The geometry is taken over. */
+  /** Many copies of one geometry drawn as one InstancedMesh: the city's houses, too many to merge, and the trees.
+   * Without a `schedule` they stand from the start; with one (start, duration, lift per copy) each rises at its
+   * own time. The geometry's own vertex colours, if any, are kept and tinted per copy. It is taken over. */
   instances(
     geo: THREE.BufferGeometry,
     material: string,
     matrices: THREE.Matrix4[],
     colors: THREE.Color[],
+    o: { schedule?: number[]; cast?: boolean } = {},
   ) {
     if (!this.materials[material]) throw new Error("unknown material " + material);
-    const n = geo.getAttribute("position").count,
-      schedule = new Float32Array(n * 3),
-      white = new Float32Array(n * 3).fill(1);
-    for (let i = 0; i < n; i++) [schedule[i * 3], schedule[i * 3 + 1]] = [-1, 0.013];
-    geo.setAttribute("aBuild", new THREE.BufferAttribute(schedule, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(white, 3));
-    this.instanced.push({ geo, material, matrices, colors });
+    const n = geo.getAttribute("position").count;
+    if (o.schedule) {
+      geo.setAttribute(
+        "aBuild",
+        new THREE.InstancedBufferAttribute(new Float32Array(o.schedule), 3),
+      );
+    } else {
+      const schedule = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) [schedule[i * 3], schedule[i * 3 + 1]] = [-1, 0.013];
+      geo.setAttribute("aBuild", new THREE.BufferAttribute(schedule, 3));
+    }
+    if (!geo.getAttribute("color"))
+      geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    this.instanced.push({ geo, material, matrices, colors, cast: !!o.cast });
   }
   geo(key: string, fn: () => THREE.BufferGeometry) {
     if (!this.cache.has(key)) this.cache.set(key, fn());
@@ -244,7 +254,9 @@ export class HeritageBuilder {
           float buildT=clamp((uBuildProgress-aBuild.x)/max(.0001,aBuild.y),0.0,1.0);
           vConstruction=buildT;
           float settle=sin(buildT*6.2831853)*pow(1.0-buildT,2.0)*0.035;
-          transformed.y+=aBuild.z*(pow(1.0-buildT,3.0)-settle);`,
+          // A negative lift means growth: a planted tree scales up from its foot, from -lift of its size, slowly at first.
+          if(aBuild.z<0.0) transformed*=mix(-aBuild.z,1.0,pow(buildT,1.6));
+          else transformed.y+=aBuild.z*(pow(1.0-buildT,3.0)-settle);`,
           );
         shader.fragmentShader =
           "varying float vConstruction;\n" +
@@ -253,7 +265,7 @@ export class HeritageBuilder {
             "void main() { if(vConstruction<=0.0) discard;",
           );
       };
-      m.customProgramCacheKey = () => "heritage-solid-assembly-v3";
+      m.customProgramCacheKey = () => "heritage-solid-assembly-v4";
     };
     for (const [name, geometries] of this.batches) {
       const combined = mergeGeometries(geometries, false)!;
@@ -272,7 +284,7 @@ export class HeritageBuilder {
       this.meshes.push(mesh);
       scene.add(mesh);
     }
-    for (const { geo, material, matrices, colors } of this.instanced) {
+    for (const { geo, material, matrices, colors, cast } of this.instanced) {
       if (!matrices.length) continue;
       const m = this.materials[material];
       inject(m);
@@ -284,6 +296,18 @@ export class HeritageBuilder {
       mesh.computeBoundingSphere();
       mesh.name = `heritage-instanced-${material}`;
       mesh.receiveShadow = true;
+      if (cast) {
+        mesh.castShadow = true;
+        // Cut-out foliage casts the shadow of its leaves, not of its cards.
+        const depth = new THREE.MeshDepthMaterial({
+          depthPacking: THREE.RGBADepthPacking,
+          map: m.alphaTest > 0 ? m.map : null,
+          alphaTest: m.alphaTest,
+        });
+        inject(depth);
+        mesh.customDepthMaterial = depth;
+        this.depths.push(depth);
+      }
       this.meshes.push(mesh);
       scene.add(mesh);
     }

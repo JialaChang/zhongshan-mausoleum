@@ -3,8 +3,9 @@ import { HeritageBuilder, type Point } from "./builder";
 import { worldBox, variation, smooth, frame, TAU } from "./geom";
 import { pentEave } from "./roofs";
 import { courseRun } from "./masonry";
-import { T } from "./timeline";
+import { T, progressOfYear } from "./timeline";
 import { getRegion, nearRoad, nearSite, regionY, sample, type Grid } from "./region";
+import { Grove } from "./trees";
 
 /* ───────── axis layout ─────────
  * s = distance north from the south rim of the half-moon plaza; world z = Z0 - s (south is +z).
@@ -225,10 +226,29 @@ function terrain(b: HeritageBuilder) {
 // THREE.Color parses hex as sRGB and stores linear values, matching the palette materials.
 const SRGB = (hex: string) => new THREE.Color(hex);
 const FIELD = SRGB("#b9b48b"),
-  HILL = SRGB("#7c8c52"),
+  // 1931: the hills were mostly grass and scrub over bare soil, the new plantation not yet closing over them.
+  HILL = SRGB("#858b60"),
   ROCK = SRGB("#9c9681"),
-  // The near grid's "forest" ground (palette #38592c at shade 0.8), so the two meet in the same colour.
-  WOOD = SRGB("#38592c").multiplyScalar(0.8);
+  // The near grid's "forest" ground (palette at shade 0.8), so the two meet in the same colour.
+  WOOD = SRGB("#6e7346").multiplyScalar(0.8),
+  // Young plantation seen from afar: rows of small pines give the slope a faint green cast.
+  PLANT = SRGB("#6c7a48"),
+  // The old wood that survived in ravines and round the temples: the canopy's own dark green.
+  CANOPY = SRGB("#3f5a2e");
+
+/** Where old trees survived the Qing-era clearing (estimated): broad patches, about a fifth of the land. In
+ * grid coordinates (x, dz from the hall). */
+export function oldWood(x0: number, dz0: number) {
+  // Offset so the mausoleum's own slope is plantation, with the old patches off to the sides.
+  const x = x0 + 1300,
+    dz = dz0 + 1600;
+  const p =
+    0.5 +
+    0.25 * Math.sin(x * 0.0041 + dz * 0.0023) +
+    0.25 * Math.sin(dz * 0.0057 - x * 0.0031) +
+    0.12 * Math.sin(x * 0.021 - dz * 0.017);
+  return smooth(0.66, 0.82, p);
+}
 
 /** One grid as land and water meshes; `under(x, dz)` gives the height for vertices inside the finer layer it
  * surrounds (sunk below that layer), and triangles wholly inside `inner` are left out. */
@@ -262,9 +282,12 @@ function gridMeshes(
           (g.h[j * n + Math.min(n - 1, i + 1)] - g.h[j * n + Math.max(0, i - 1)]) / (2 * step),
         gz = (g.h[Math.min(n - 1, j + 1) * n + i] - g.h[Math.max(0, j - 1) * n + i]) / (2 * step);
       const slope = Math.hypot(gx, gz);
+      const hill = smooth(15, 55, asl);
       c.copy(FIELD)
         .lerp(HILL, smooth(20, 60, asl))
-        .lerp(ROCK, smooth(0.35, 0.7, slope));
+        .lerp(PLANT, hill * 0.65 * (1 - smooth(1500, 3500, Math.hypot(x, dz))))
+        .lerp(CANOPY, hill * 0.85 * oldWood(x, dz))
+        .lerp(ROCK, smooth(0.45, 0.8, slope));
       c.lerp(WOOD, 1 - smooth(0.9, 3.2, nearShape(x, LM.hall.s - dz)));
       col.set([c.r, c.g, c.b], k * 3);
     }
@@ -305,36 +328,106 @@ function gridMeshes(
   }
 }
 
-/** Young pines scattered over the hills: Zijin Mountain was replanted from 1928, so in 1931 the slopes beyond the
- * mausoleum park carry saplings, thinning with distance. */
+/** Old wood on the hills beyond the park: in 1931 the replanted slopes were still low saplings (the terrain's
+ * colour stands for them), so only the surviving patches of old trees stand up out of the grass. */
 function saplings(b: HeritageBuilder, g: Grid, sNear: (dz: number) => number) {
   let seed = 7;
-  const hz = zOf(LM.hall.s);
+  const hz = zOf(LM.hall.s),
+    grove = new Grove(false),
+    young = new Grove(false);
   for (let x = -1300; x <= 1300; x += 20)
     for (let dz = -1300; dz <= 1500; dz += 20) {
       seed++;
-      const px = x + (variation(seed * 2.3) - 0.5) * 18,
-        pz = dz + (variation(seed * 4.1) - 0.5) * 18,
+      const px = x + (variation(seed * 2.3) - 0.5) * 16,
+        pz = dz + (variation(seed * 4.1) - 0.5) * 16,
         s = sNear(pz);
       const e = nearShape(px, s);
       if (e < 0.8) continue;
       const out = Math.max(Math.abs(px) - NEAR_X, NEAR_S0 - s, s - NEAR_S1, 0);
-      const density = 0.7 * (1 - smooth(0, 1200, out)) * smooth(0.8, 1, e);
-      if (variation(seed * 7.7) > density) continue;
+      const density = 0.9 * (1 - smooth(400, 1300, out)) * smooth(0.8, 1, e) * oldWood(px, pz);
       const h = sample(g, px, pz);
       if (h === null || h + 84 < 18 || nearRoad(px, pz, 3) || nearSite(px, pz, 3)) continue;
-      const k = 0.8 + variation(seed * 5.3) * 0.9;
-      b.cylinder(
-        0.02,
-        1.6 * k,
-        4.2 * k,
-        [px, groundY(px, s) + 2.3 * k, hz + pz],
-        "forest",
-        -1,
-        { lift: 0, shade: 0.6 + variation(seed * 3.7) * 0.25, tint: [0.85, 0.95, 0.85] },
-        5,
-      );
+      const k = 0.8 + variation(seed * 5.3) * 0.7;
+      if (variation(seed * 7.7) < density)
+        grove.add("far", px, groundY(px, s) - 1, hz + pz, 9 * k, seed, {
+          width: 2.1,
+          shade: 0.7 + variation(seed * 3.7) * 0.3,
+          tint: green(seed, 0.9),
+        });
+      // Elsewhere on the hills near the park, the 1928–30 plantation: each a stand of saplings, growing so the
+      // slopes green over by 1937 (estimated).
+      else if (variation(seed * 6.3) < 0.95 * (1 - smooth(500, 1300, out)) * smooth(0.8, 1, e)) {
+        const st = progressOfYear(1928 + variation(seed * 1.9) * 2.6);
+        young.add(
+          "sapling",
+          px,
+          groundY(px, s) - 0.3,
+          hz + pz,
+          5 + variation(seed * 8.1) * 2,
+          seed,
+          {
+            width: 2.6,
+            start: st,
+            grow: true,
+            shade: 0.75 + variation(seed * 2.9) * 0.25,
+            tint: [0.9, 1.02, 0.82],
+            low: true,
+          },
+        );
+      }
     }
+  grove.finish(b);
+  young.finish(b);
+}
+
+/** 陵園大道: the plane trees (法國梧桐) planted along the 1929 funeral road from 中山門 to the mausoleum, one row
+ * each side, small then and some 8 m by 1937 (spacing and sizes estimated). */
+function avenue(b: HeritageBuilder) {
+  const road = getRegion()?.features?.roads.find((r) => r.name === "陵園大道" && r.pts.length > 10);
+  if (!road) return;
+  const grove = new Grove(),
+    st = progressOfYear(1929.2);
+  let seed = 9000,
+    carry = 0;
+  for (let i = 1; i < road.pts.length; i++) {
+    const [ax, az] = road.pts[i - 1],
+      [bx, bz] = road.pts[i],
+      len = Math.hypot(bx - ax, bz - az);
+    if (carry >= len) {
+      carry -= len;
+      continue;
+    }
+    const nx = (bz - az) / len,
+      nz = -(bx - ax) / len;
+    for (let d = carry; d < len; d += 9) {
+      const x0 = ax + ((bx - ax) * d) / len,
+        z0 = az + ((bz - az) * d) / len;
+      // Not across the 博愛坊 forecourt.
+      if (Math.hypot(x0, z0 - (LM.hall.s - LM.boai.s)) < 45) continue;
+      for (const side of [-1, 1]) {
+        const x = x0 + nx * side * (road.w / 2 + 2),
+          dz = z0 + nz * side * (road.w / 2 + 2);
+        grove.add(
+          "broad",
+          x,
+          groundY(x, LM.hall.s - dz),
+          zOf(LM.hall.s) + dz,
+          7.5 + variation(seed) * 1.5,
+          seed++,
+          {
+            width: 0.75,
+            start: st,
+            grow: 0.25,
+            shade: 1,
+            tint: [0.95, 1.06, 0.8],
+            low: Math.hypot(x, dz) > 900,
+          },
+        );
+      }
+      carry = d + 9 - len;
+    }
+  }
+  grove.finish(b);
 }
 
 function regionTerrain(b: HeritageBuilder) {
@@ -351,6 +444,7 @@ function regionTerrain(b: HeritageBuilder) {
     (x, dz, h) => Math.min(h, groundY(x, sNear(dz))) - 2,
   );
   saplings(b, r.core, sNear);
+  avenue(b);
   const ch = r.core.half;
   gridMeshes(
     b,
@@ -380,109 +474,98 @@ function treeClear(x: number, s: number) {
   return ax < zoneHW(s) + clearance;
 }
 
-/** Broadleaf canopy, or a dark conifer, low-poly but with a believable silhouette. */
-function forestTree(b: HeritageBuilder, x: number, s: number, seed: number, start = -1) {
+/** Greens for the planted park: dark pine, blue-green, mid and yellowish broadleaf (estimated, not from any
+ * one source). The variety, more than any one tree, is what makes a wood read as a wood. */
+const GREENS: [number, number, number][] = [
+  [0.78, 0.9, 0.78],
+  [0.7, 0.86, 0.86],
+  [0.92, 1, 0.78],
+  [1.02, 1.06, 0.72],
+  [0.86, 0.95, 0.7],
+];
+const green = (seed: number, k = 1): [number, number, number] => {
+  const g = GREENS[Math.floor(variation(seed * 4.7) * GREENS.length)];
+  return [g[0] * k, g[1] * k, g[2] * k];
+};
+
+/** A mature tree of the old wood: pine (most) or broadleaf. */
+function oldTree(grove: Grove, x: number, s: number, seed: number) {
   const gy = groundY(x, s),
     z = zOf(s),
-    v = variation(seed);
-  if (v < 0.3) {
-    const h = 9 + variation(seed + 1) * 7;
-    b.cylinder(0.18, 0.3, 2.2, [x, gy + 1, z], "wood", start, { lift: 0 }, 5);
-    b.cylinder(
-      0.02,
-      h * 0.28,
-      h * 0.75,
-      [x, gy + 1.6 + h * 0.37, z],
-      "forest",
-      start,
-      { lift: 0, shade: 0.62 + variation(seed + 2) * 0.2, tint: [0.82, 0.95, 0.85] },
-      7,
-    );
-  } else {
-    const r = 3.2 + variation(seed + 3) * 2.6,
-      hh = 2.4 + variation(seed + 4) * 2,
-      tr = 2 + variation(seed + 5) * 2.5;
-    b.cylinder(0.16, 0.26, tr + 0.8, [x, gy + (tr + 0.8) / 2, z], "wood", start, { lift: 0 }, 5);
-    b.blob([x, gy + tr + hh * 0.8, z], [r, hh, r * 0.92], "forest", start, {
-      lift: 0,
-      r: [0, v * 6, 0],
-      shade: 0.75 + variation(seed + 6) * 0.35,
-      tint: [0.9 + variation(seed + 7) * 0.15, 1, 0.82],
+    low = Math.abs(x) - zoneHW(s) > 12,
+    shade = 0.85 + variation(seed + 3) * 0.3;
+  if (variation(seed) < 0.55)
+    grove.add("pine", x, gy, z, 9 + variation(seed + 1) * 5, seed, {
+      width: 1.1 + variation(seed + 2) * 0.4,
+      shade: shade * 0.9,
+      tint: green(seed, 0.95),
+      low,
     });
-    if (variation(seed + 8) > 0.45)
-      b.blob(
-        [x + r * 0.45, gy + tr + hh * 1.25, z - r * 0.3],
-        [r * 0.62, hh * 0.7, r * 0.6],
-        "forest",
-        start,
-        { lift: 0, shade: 0.85 + variation(seed + 9) * 0.3, tint: [0.95, 1, 0.85] },
-      );
-  }
-}
-/** Tiered, broad, drooping cedar. */
-function cedar(b: HeritageBuilder, x: number, s: number, seed: number, start: number) {
-  const gy = groundY(x, s),
-    z = zOf(s),
-    h = 14 + variation(seed) * 5;
-  b.cylinder(
-    0.25,
-    0.45,
-    h * 0.45,
-    [x, gy + h * 0.22, z],
-    "wood",
-    start,
-    { lift: 0.5, duration: 0.012 },
-    6,
-  );
-  for (let i = 0; i < 5; i++) {
-    const t = i / 5,
-      r = (1 - t) * 4.2 + 0.6,
-      yy = gy + 2.5 + t * h * 0.78;
-    b.cylinder(
-      r * 0.35,
-      r,
-      h * 0.2,
-      [x, yy, z],
-      "forest",
-      start + 0.002 * i,
-      {
-        lift: 0.5,
-        duration: 0.012,
-        shade: 0.55 + variation(seed + i) * 0.12,
-        tint: [0.8, 0.95, 0.95],
-        r: [0, i, 0],
-      },
-      8,
-    );
-  }
-}
-/** Narrow columnar juniper. */
-function juniper(b: HeritageBuilder, x: number, s: number, seed: number, start: number) {
-  const gy = groundY(x, s),
-    z = zOf(s),
-    h = 6 + variation(seed) * 3;
-  b.blob(
-    [x, gy + h * 0.5, z],
-    [1.3, h * 0.55, 1.3],
-    "hedge",
-    start,
-    { lift: 0.4, duration: 0.012, shade: 0.7 + variation(seed + 1) * 0.15 },
-    1,
-  );
+  else
+    grove.add("broad", x, gy, z, 8 + variation(seed + 4) * 6, seed, {
+      width: 1.05 + variation(seed + 5) * 0.3,
+      shade,
+      tint: green(seed + 1),
+      low,
+    });
 }
 
+/** The park in 1931: the 1928–31 pine plantation in rows of saplings (each growing on the timeline from the year
+ * it went in), gaps of grass between blocks, and a few patches of old trees. */
 function forest(b: HeritageBuilder) {
   let seed = 0;
+  const old = new Grove(),
+    young = new Grove(false);
+  const hz = LM.hall.s;
+  // Old wood, on a loose grid.
   for (let gx = -215; gx <= 215; gx += 8)
     for (let gs = -80; gs <= 650; gs += 8) {
       seed++;
       const x = gx + (variation(seed * 3.1) - 0.5) * 7,
         sv = gs + (variation(seed * 5.7) - 0.5) * 7;
       if (treeClear(x, sv)) continue;
-      // Thin out towards the edge of the near grid, so the planted park fades into the open hills around it.
-      if (variation(seed * 9.3) > 1 - 0.85 * smooth(0.6, 1, nearShape(x, sv))) continue;
-      forestTree(b, x, sv, seed * 11);
+      if (
+        variation(seed * 9.3) >
+        0.85 * oldWood(x, hz - sv) * (1 - smooth(0.85, 1, nearShape(x, sv)))
+      )
+        continue;
+      oldTree(old, x, sv, seed * 11);
     }
+  // Plantation rows across the slope, 4.5 m apart, saplings every 3 m.
+  for (let gs = -80; gs <= 650; gs += 4.5) {
+    const block = (x: number) =>
+      0.5 +
+      0.3 * Math.sin(x * 0.031 + gs * 0.017) +
+      0.2 * Math.sin(gs * 0.043 - x * 0.012) +
+      0.15 * Math.sin(x * 0.11 - gs * 0.09);
+    for (let gx = -215; gx <= 215; gx += 3) {
+      seed++;
+      const x = gx + (variation(seed * 2.1) - 0.5) * 0.8,
+        sv = gs + (variation(seed * 4.3) - 0.5) * 0.6;
+      if (
+        treeClear(x, sv) ||
+        block(x) < 0.12 + 0.12 * variation(seed * 3.3) ||
+        oldWood(x, hz - sv) > 0.3
+      )
+        continue;
+      if (
+        variation(seed * 6.1) < 0.12 ||
+        variation(seed * 8.7) > 1 - smooth(0.8, 1, nearShape(x, sv))
+      )
+        continue;
+      const st = progressOfYear(1928 + variation(seed * 1.7) * 2.6);
+      // About 4–7 m by 1937, half that in 1931 (estimated).
+      young.add("sapling", x, groundY(x, sv), zOf(sv), 4 + variation(seed * 5.9) * 3, seed, {
+        width: 1,
+        start: st,
+        grow: true,
+        shade: 0.8 + variation(seed * 7.3) * 0.3,
+        tint: [0.9, 1.02, 0.82],
+      });
+    }
+  }
+  old.finish(b);
+  young.finish(b);
 }
 
 /* ───────── paving, steps, platforms ───────── */
@@ -783,16 +866,9 @@ function lodge(b: HeritageBuilder, x: number, yb: number, z: number, rot: number
 /** Ball-clipped evergreen and umbrella pine. */
 const ballShrub = (b: HeritageBuilder, x: number, yb: number, z: number, st: number) =>
   b.blob([x, yb + 1.3, z], [1.5, 1.3, 1.5], "hedge", st, { lift: 0.3, shade: 0.85 }, 1);
-function umbrellaPine(b: HeritageBuilder, x: number, yb: number, z: number, st: number) {
-  b.cylinder(0.2, 0.3, 2, [x, yb + 1, z], "wood", st, { lift: 0.3 }, 6);
-  b.blob(
-    [x, yb + 3, z],
-    [3.4, 1.7, 3.4],
-    "forest",
-    st + 0.002,
-    { lift: 0.3, shade: 0.6, tint: [0.85, 1, 0.9] },
-    1,
-  );
+function umbrellaPine(grove: Grove, x: number, yb: number, z: number, st: number, seed: number) {
+  // Young in 1931 (estimated): about two-thirds of their later height.
+  grove.add("pine", x, yb, z, 4.5, seed, { width: 1.6, start: st, shade: 0.8, lean: 0 });
 }
 
 /* ───────── enclosure wall ───────── */
@@ -942,6 +1018,7 @@ export function siteWorks(b: HeritageBuilder) {
     py = pl.y0,
     pz = zOf(mid(pl)),
     plen = pl.s1 - pl.s0;
+  const plaza = new Grove();
   for (const sg of [-1, 1]) {
     for (const half of [-1, 1]) {
       const lx = sg * 26,
@@ -973,18 +1050,20 @@ export function siteWorks(b: HeritageBuilder) {
       );
     for (let i = 0; i < 3; i++)
       umbrellaPine(
-        b,
+        plaza,
         sg * (23 + (i % 2) * 7),
         py + 0.25,
         pz + ((i - 1) * plen) / 4 + (i === 1 ? 0 : i ? -2 : 2),
         T.plaza + 0.016 + i * 0.001,
+        i + (sg > 0 ? 10 : 20),
       );
     lodge(b, sg * 40.5, py, pz, sg > 0 ? -Math.PI / 2 : Math.PI / 2, T.houses);
   }
+  plaza.finish(b);
   enclosure(b, T.walls);
 }
 
-/** The tomb road: concrete centre road, asphalt side roads, rows of cedar and juniper. */
+/** The tomb road: concrete centre road, asphalt side roads, two rows of juniper on each verge. */
 export function mudao(b: HeritageBuilder) {
   const g = seg("mudao"),
     len = g.s1 - g.s0,
@@ -1010,11 +1089,36 @@ export function mudao(b: HeritageBuilder) {
         shade: 0.9,
       });
   }
+  // 1929: "路外草地各闊三十尺，植檜柏各二行，計二百六十八株" (總理陵園小志): two rows of 檜柏 on each verge,
+  // about 7 m apart (estimated from the count over the road's length); the 雪松 came only in 1935.
   let seed = 500;
-  for (let sv = g.s0 + 5; sv < g.s1 - 3; sv += 8)
-    for (const sg of [-1, 1]) cedar(b, sg * 9.9, sv, seed++, T.trees + ((sv - g.s0) / len) * 0.03);
-  for (let sv = g.s0 + 3; sv < g.s1 - 2; sv += 5)
+  const grove = new Grove();
+  for (let sv = g.s0 + 3; sv < g.s1 - 2; sv += 7)
     for (const sg of [-1, 1])
-      for (const xr of [12.2, 19.6])
-        juniper(b, sg * xr, sv, seed++, T.trees + 0.005 + ((sv - g.s0) / len) * 0.03);
+      for (const [i, xr] of [8.4, 11.4].entries()) {
+        const at = sv + i * 3.5,
+          y = g.y0 + ((at - g.s0) / len) * (g.y1 - g.y0);
+        if (at > g.s1 - 2) continue;
+        // Small when planted; about 3–4 m in 1931 and 6 m by 1937 (estimated).
+        const st = T.trees + ((at - g.s0) / len) * 0.03;
+        grove.add("juniper", sg * xr, y, zOf(at), 5.6 + variation(seed) * 1.0, seed++, {
+          start: st,
+          grow: 0.4,
+          shade: 0.85,
+        });
+      }
+  // 1935: 雪松 (Himalayan cedar) set in a row outside each pair of 檜柏 rows, young in 1937 (position and
+  // spacing estimated).
+  const c0 = progressOfYear(1935.3);
+  for (let sv = g.s0 + 6; sv < g.s1 - 3; sv += 9)
+    for (const sg of [-1, 1]) {
+      const y = g.y0 + ((sv - g.s0) / len) * (g.y1 - g.y0);
+      grove.add("cedar", sg * 19.6, y, zOf(sv), 3.2 + variation(seed) * 0.6, seed++, {
+        start: c0,
+        grow: 0.5,
+        shade: 0.9,
+        tint: [0.85, 0.95, 0.95],
+      });
+    }
+  grove.finish(b);
 }

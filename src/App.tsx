@@ -3,7 +3,16 @@ import MausoleumScene, { type Mode } from "./MausoleumScene";
 import { INTERIOR, PLACE_GROUPS, PLACE_LABEL, WALKABLE, type DetailView } from "./places";
 import Loader from "./ui/Loader";
 import Joystick from "./ui/Joystick";
-import { DURATION, MARKS, STAGES, YEAR_TICKS, progressAt, timeAt } from "./heritage/timeline";
+import {
+  DURATION,
+  END,
+  MARKS,
+  STAGES,
+  YEAR_TICKS,
+  progressAt,
+  progressOfYear,
+  timeAt,
+} from "./heritage/timeline";
 
 /** Closes the place menu on a press outside it or on Escape. */
 function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
@@ -37,7 +46,9 @@ const seen = (() => {
     return false;
   }
 })();
-const intro0 = !fixed && !seen;
+/** `?t=<year>` (for checking) opens paused at that year, from the orbit. */
+const tYear = Number(new URLSearchParams(location.search).get("t")) || 0;
+const intro0 = !fixed && !seen && !tYear;
 const coarse = window.matchMedia("(pointer: coarse)").matches;
 const markSeen = () => {
   try {
@@ -48,10 +59,14 @@ const markSeen = () => {
 };
 
 export default function App() {
-  const [progress, setProgress] = useState(intro0 ? 0 : 1),
+  // Progress here is the UI's 0–1 over 1926–37; the scene and the timeline's own figures use build progress
+  // (progress × END, where 1 is the mausoleum finished in 1931).
+  const [progress, setProgress] = useState(
+      tYear ? Math.min(1, progressOfYear(tYear) / END) : intro0 ? 0 : 1,
+    ),
     [playing, setPlaying] = useState(intro0),
     [intro, setIntro] = useState(intro0),
-    [mode, setMode] = useState<Mode>(camLink || intro0 ? "orbit" : "walk"),
+    [mode, setMode] = useState<Mode>(camLink || intro0 || tYear ? "orbit" : "walk"),
     [hint, setHint] = useState(false);
   const [ready, setReady] = useState(false),
     [loaded, setLoaded] = useState(0),
@@ -72,7 +87,7 @@ export default function App() {
     let frame = 0;
     const tick = (now: number) => {
       const elapsed = (now - started.current) / 1000;
-      const next = elapsed >= DURATION ? 1 : progressAt(elapsed);
+      const next = elapsed >= DURATION ? 1 : Math.min(1, progressAt(elapsed) / END);
       setProgress(next);
       if (next === 1) {
         setPlaying(false);
@@ -109,7 +124,7 @@ export default function App() {
   };
   const seek = useCallback((p: number) => {
     const next = Math.max(0, Math.min(1, p));
-    started.current = performance.now() - timeAt(next) * 1000;
+    started.current = performance.now() - timeAt(next * END) * 1000;
     setProgress(next);
   }, []);
   const replay = () => {
@@ -159,7 +174,7 @@ export default function App() {
       setPlaying(false);
     }
   };
-  const stage = STAGES.find((s) => progress < s.end) ?? STAGES[STAGES.length - 1];
+  const stage = STAGES.find((s) => progress * END < s.end) ?? STAGES[STAGES.length - 1];
   return (
     <main className="print">
       <div className="frame">

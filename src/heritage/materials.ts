@@ -23,18 +23,23 @@ export type SurfaceName =
   | "plaster"
   | "greenTile"
   | "yellowTile"
-  | "greyTile";
+  | "greyTile"
+  | "paleBlue"
+  | "ochre"
+  | "needles"
+  | "leaves";
 
 /** Procedural colour / micro-height / roughness per surface. Deterministic, so reloads do not reshuffle. */
 export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
   const textures: THREE.Texture[] = [];
-  const palette: Record<SurfaceName, string> = {
+  const palette: Record<Exclude<SurfaceName, "needles" | "leaves">, string> = {
     granite: "#a29d94",
     lightGranite: "#c9c6c0",
     stone: "#85827c",
     blueTile: "#0f2056",
-    lawn: "#66853f",
-    forest: "#38592c",
+    lawn: "#5c7a3d",
+    // The park's ground in 1931: grass and scrub among the rows of the new plantation.
+    forest: "#6e7346",
     hedge: "#3a5b2b",
     paving: "#a3a099",
     asphalt: "#5b5954",
@@ -55,6 +60,9 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
     greenTile: "#2e5b45",
     yellowTile: "#b98a2e",
     greyTile: "#55534f",
+    // 靈谷塔's wall panels between its white pilasters; 美齡宮's yellow render.
+    paleBlue: "#8ea8ba",
+    ochre: "#c49a4c",
   };
   const rough: Partial<Record<SurfaceName, number>> = {
     blueTile: 0.3,
@@ -191,6 +199,61 @@ export function createHeritageMaterials(renderer: THREE.WebGLRenderer) {
       metalness: name === "bronze" ? 0.62 : 0,
       vertexColors: true,
       envMapIntensity: glaze ? 1.0 : name === "marble" || name === "blackMarble" ? 1.2 : 1,
+    });
+  }
+  // Foliage cards: sprays of needles or leaves on a clear ground, drawn here so no texture needs a licence.
+  for (const name of ["needles", "leaves"] as const) {
+    const size = 256,
+      canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    let seed = name === "needles" ? 911 : 577;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const shade = () => {
+      const l = 0.45 + rand() * 0.45;
+      return `rgb(${Math.round(108 * l)},${Math.round(140 * l)},${Math.round(100 * l)})`;
+    };
+    // Sprays from the middle outwards, thinning at the rim, so each card reads as a tuft with a ragged edge.
+    for (let i = 0; i < (name === "needles" ? 260 : 420); i++) {
+      const a = rand() * Math.PI * 2,
+        d = Math.sqrt(rand()) * size * 0.42,
+        x = size / 2 + Math.cos(a) * d,
+        y = size / 2 + Math.sin(a) * d * 0.9;
+      ctx.fillStyle = ctx.strokeStyle = shade();
+      if (name === "needles") {
+        const g = a + (rand() - 0.5) * 1.2;
+        ctx.lineWidth = 1.2 + rand();
+        for (let k = 0; k < 7; k++) {
+          const b = g + (k - 3) * 0.28,
+            len = size * (0.05 + rand() * 0.05);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(b) * len, y + Math.sin(b) * len);
+          ctx.stroke();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(
+          x,
+          y,
+          size * (0.018 + rand() * 0.014),
+          size * 0.012,
+          rand() * Math.PI,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    textures.push(texture);
+    output[name] = new THREE.MeshStandardMaterial({
+      map: texture,
+      alphaTest: 0.45,
+      roughness: 0.95,
+      vertexColors: true,
     });
   }
   // Roads lie on the terrain mesh, which only approximates the ground they were draped on.
