@@ -10,12 +10,16 @@ Vite + React 19 + Three.js. The whole monument is generated procedurally at star
 ├── CLAUDE.md               short notes for coding agents
 ├── src
 │   ├── main.tsx              React entry
-│   ├── App.tsx               page chrome (masthead, place menu, timeline); owns progress (0..1), view and follow
+│   ├── App.tsx               page chrome (masthead, place menu, timeline); owns progress (0..1), view, follow,
+│   │                         mode (walk / orbit) and the first-visit intro
 │   ├── places.ts             the place menu's groups and labels (DetailView)
-│   ├── MausoleumScene.tsx    Three.js scene, camera presets and follow shots, lighting, render loop
+│   ├── MausoleumScene.tsx    Three.js scene, camera presets and follow shots, walking, lighting, render loop
+│   ├── walk.ts               the walker: keys and stick, ground following, steps, bounds
+│   ├── collision.ts          BVH of the mausoleum's solid geometry, filtered by build progress
 │   ├── style.css
 │   ├── ui
-│   │   └── Loader.tsx        paper loading screen driven by real progress
+│   │   ├── Loader.tsx        paper loading screen driven by real progress
+│   │   └── Joystick.tsx      on-screen stick for walking on touch screens
 │   └── heritage
 │       ├── timeline.ts       T (phase start times), STAGES (caption data), year ticks
 │       ├── site.ts           axis layout, landmarks, terrain, trees, steps, walls, tomb road
@@ -101,7 +105,7 @@ sequenceDiagram
   GPU->>GPU: lift or discard each vertex by aBuild
   Scene-->>App: onLoadProgress(0..1)
   Scene-->>App: onReady()
-  Scene-->>App: onUserCamera() on first drag or scroll
+  Scene-->>App: onUserCamera() on first drag or scroll (orbit)
 ```
 
 ## Contracts and timeline
@@ -170,13 +174,23 @@ Beyond the site the real terrain takes over. `tools/terrain.py` samples elevatio
 
 ## Cameras
 
-`DetailView` is defined by the place menu's groups in `places.ts`: the mausoleum (`overview`, `boai`, `gate`, `stele`, `stairs`, `hall`, `hallInside`, `tomb`), two distant views (`park`, the park from over the plain, and `cityview`, from the hall terrace over the city) and the two city gates. `presets()` in `MausoleumScene.tsx` maps them to a camera position and target; the gates depend on `features.json`, so `regionPresets()` frames them from the passage roads once the region has loaded (the menu is disabled until the scene is ready). `hallInside` and `tomb` are interior presets (`inside: true`): the camera cuts instead of flying, interior lights switch on, and the scroll wheel moves the camera forward or back, clamped to the room.
+`DetailView` is defined by the place menu in `places.ts`: the mausoleum only (`overview`, `boai`, `gate`, `stele`, `stairs`, `hall`, `hallInside`, `tomb`). The park and the city are backdrop, seen from the mausoleum, with no views of their own. `presets()` in `MausoleumScene.tsx` maps each to a camera position and target. `hallInside` and `tomb` are interiors: they are only walked into.
+
+## Walking
+
+`App` holds `mode`. On the first visit (no `zsl-intro-seen` in localStorage) the build plays as an intro with the follow camera and a 跳過 button; when it ends or is skipped the camera comes down over two seconds to the walker in front of the archway. Later visits start there on foot, finished. Every place in the menu (`WALKABLE` in `places.ts`) is a walking spot (`WALK_AT` in `MausoleumScene.tsx`: position along and across the axis, the point faced, and for interiors the height the ground is searched from). Playing or scrubbing the timeline while walking leaves the camera with the walker.
+
+`Walker` (`walk.ts`) moves the feet at 1.6 m/s (4 with Shift) from WASD, the arrows or the on-screen stick, with the eyes 1.6 m up; a drag turns the head and a click locks the pointer. Each step it asks the scene's `World` for walls, bounds and ground: rises up to 0.45 m are climbed, eased, so the stairs are taken step by step; anything taller is a wall. Ground is the higher of the site's own surface (`groundY`) and the collision mesh. The bounds keep the walker within the axis zone and the enclosure (`zoneHW`, `encHW`), from the plaza to behind the tomb.
+
+The collision mesh is collected while the site is built: from `FIRST_SOLID` on (the mausoleum's own build steps, and the statues) `HeritageBuilder.collect` copies each solid piece's triangles (not foliage or water, `SOFT`) with the progress at which it is finished, and `Collision` puts them in one undrawn `MeshBVH`. Walls push a capsule of radius 0.3 m from knee to head height out sideways; the ground is a downward ray. Triangles not yet finished at the current progress are skipped, so while the site is building the walker stands on what exists. The doors of the hall and the gate stand open so they can be walked through.
+
+While walking the shadow frustum covers 45 m round a point 20 m ahead, refitted every 6 m, and the near plane is 0.15 m. If walking stays under 40 fps for three seconds the renderer drops once to pixel ratio 1 and a 2048 shadow map.
 
 The follow camera (`follow` prop, on by default) holds one pose per subject, set in `shots()` (partly reusing the presets): hall platforms, hall, lower stairs, gate, pavilion, archway, then the overview. `SUBJECTS` in `timeline.ts` gives each subject's first and last build progress (read from the baked `aBuild` schedule). In the gap between two subjects the camera dwells 1 s on the finished one, flies for 1.2 s with a smoothstep, and arrives 1 s before the next begins, so nothing is built mid-flight. The pose is applied exactly each frame, with no extra smoothing, and scrubbing the timeline moves the camera too. Interior presets are left out so the interior lamps never switch on mid-build. The first drag or scroll (`onUserCamera`) or any place in the menu turns follow off; the 隨工鏡頭 toggle turns it back on.
 
 Playback uses a piecewise-linear clock (`progressAt` / `timeAt`): progress advances at 44 s per unit while something is built and crosses each gap in a fixed 3.2 s, so the full run lasts about 58 seconds. The third contract's buildings are built in sequence, so `architecture.ts` shortens each one's internal schedule by `K3` through `HeritageBuilder.scaled()`.
 
-A URL hash frames a fixed spot: `#cam=px,py,pz,tx,ty,tz` sets the camera position and orbit target in world coordinates, lifts the distance limits, and opens the page finished, paused, with follow off. It is read once on load, so open the link in a new tab. Headless screenshots use the same hash.
+A URL hash frames a fixed spot: `#cam=px,py,pz,tx,ty,tz` sets the camera position and orbit target in world coordinates, lifts the distance limits, and opens the page finished, paused, with follow off. `#walk=<place>` or `#walk=x,z,yaw[,look]` opens it finished and on foot there, without the intro. It is read once on load, so open the link in a new tab. Headless screenshots use the same hash.
 
 ## Rendering notes
 

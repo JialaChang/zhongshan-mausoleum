@@ -6,15 +6,22 @@ import { createHeritageMaterials } from "./heritage/materials";
 import { createTextMaterials } from "./heritage/text";
 import { HeritageBuilder } from "./heritage/builder";
 import { loadStatues, placeStatues } from "./heritage/statues";
-import { axisY, groundY, seg } from "./heritage/site";
-import { getRegion, loadRegion } from "./heritage/region";
+import { axisY, encHW, groundY, seg, Z0, zoneHW } from "./heritage/site";
+import { Walker, type World } from "./walk";
+import { loadRegion } from "./heritage/region";
 import type { DetailView } from "./places";
-import { BUILD_STEPS, LM, zOf } from "./heritage/architecture";
+import { BUILD_STEPS, FIRST_SOLID, LM, zOf } from "./heritage/architecture";
+import { Collision, type CollisionSink } from "./collision";
 import { SHOT_KEYS, shotAt, type ShotKey } from "./heritage/timeline";
 
 export type { DetailView };
+export type Mode = "walk" | "orbit";
 type Props = {
   progress: number;
+  /** Walking at eye height, or the orbiting camera (with follow and the place flights). */
+  mode?: Mode;
+  /** The on-screen stick's value, read each frame while walking. */
+  stick?: { x: number; y: number };
   view?: DetailView;
   /** While true the camera follows the construction; the first user drag or scroll hands control back. */
   follow?: boolean;
@@ -36,6 +43,44 @@ const eye = (position: THREE.Vector3, target: THREE.Vector3): Preset => ({
   inside: true,
 });
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Where walking starts at each place of the mausoleum: across the axis x, along it s, and the s it faces
+ * (yaw from there; `look` lifts the gaze). Places not listed here are seen from the orbiting camera. */
+const WALK_AT: Partial<
+  Record<
+    DetailView,
+    { x: number; s: number; face: [number, number]; look?: number; under?: number }
+  >
+> = {};
+function walkPoints() {
+  const f0 = seg("f0").s0,
+    terrace = seg("hall-terrace").s0;
+  Object.assign(WALK_AT, {
+    overview: { x: 0, s: LM.boai.s - 22, face: [0, LM.boai.s], look: 0.08 },
+    boai: { x: -4, s: LM.boai.s - 12, face: [0, LM.boai.s], look: 0.18 },
+    gate: { x: 0, s: LM.gate.s - 16, face: [0, LM.gate.s], look: 0.14 },
+    stele: { x: 0, s: LM.pavilion.s - 14, face: [0, LM.pavilion.s], look: 0.1 },
+    stairs: { x: 0, s: f0 - 2, face: [0, LM.hall.s], look: 0.2 },
+    hall: { x: 0, s: terrace + 1, face: [0, LM.hall.s], look: 0.16 },
+    // Indoors the ground is searched from just above the floor (`under`), not from over the roof.
+    hallInside: {
+      x: 0,
+      s: LM.hall.s - 8.6,
+      face: [0, LM.hall.s + 5.2],
+      look: 0.06,
+      under: LM.hall.y + 1.8,
+    },
+    tomb: {
+      x: 3.2,
+      s: LM.tomb.s + 0.6,
+      face: [0, LM.tomb.s + 0.3],
+      look: -0.35,
+      under: LM.hall.y + 2.4,
+    },
+  });
+}
+/** Yaw facing from (x, s) towards (fx, fs); the camera looks down -z at yaw 0, and s runs towards -z. */
+const yawTo = (x: number, s: number, fx: number, fs: number) => Math.atan2(-(fx - x), fs - s);
 /** Far enough to take in Zijin Mountain and the city wall from above. */
 const MAX_ORBIT = 2400;
 function presets(): Record<DetailView, Preset> {
@@ -46,15 +91,6 @@ function presets(): Record<DetailView, Preset> {
   const stairs = seg("f0").s0 - 1;
   return {
     overview: { target: ov, position: ov.clone().add(V(-170, 265, 330)) },
-    // The south slope of Zijin Mountain from over the plain: 明孝陵 to the west, 靈谷寺 to the east.
-    park: { target: V(-150, 20, hz + 640), position: V(-300, 1050, hz + 2950), maxD: 3400 },
-    // From the hall terrace south-west over 明孝陵 and the wall to the city, 5–9 km off.
-    cityview: {
-      target: V(-390, 77, hz + 128),
-      position: V(0, 82, hz + 36),
-      minD: 100,
-      maxD: 900,
-    },
     boai: {
       target: V(0, LM.boai.y + 6, zOf(LM.boai.s)),
       position: V(-13, LM.boai.y + 3.5, zOf(LM.boai.s) + 27),
@@ -77,52 +113,7 @@ function presets(): Record<DetailView, Preset> {
     hall: { target: V(0, hy + 11, hz + 11), position: V(0, hy + 4, hz + 58), minD: 4 },
     hallInside: eye(V(0, hy + 2.8, hz + 8.6), V(0, hy + 3.55, hz - 5.2)),
     tomb: eye(V(3.2, hy + 3.4, tz - 0.6), V(0, hy - 0.8, tz - 0.3)),
-    // Filled in by regionPresets() once the region has loaded; the menu is disabled until then.
-    ...Object.fromEntries(
-      (["zhongshanmen", "yijiangmen"] as const).map((k) => [
-        k,
-        { target: ov, position: ov.clone().add(V(-170, 265, 330)) },
-      ]),
-    ),
   } as Record<DetailView, Preset>;
-}
-
-/** Views of the two gates, framed from the baked features once the region has loaded. */
-function regionPresets(): Partial<Record<DetailView, Preset>> {
-  const f = getRegion()?.features;
-  if (!f?.sites) return {};
-  const hz = zOf(LM.hall.s),
-    land = (x: number, dz: number) => groundY(x, LM.hall.s - dz);
-  const look = (x: number, dz: number, lift: number, [ox, oy, oz]: [number, number, number]) => {
-    const target = V(x, land(x, dz) + lift, hz + dz);
-    return { target, position: target.clone().add(V(ox, oy, oz)) };
-  };
-  const out: Partial<Record<DetailView, Preset>> = {};
-  // The gates: the passage road through each runs 45 m either side of it. Look from outside the city.
-  const ring = f.wall,
-    mid = ring.reduce((m, [x, z]) => [m[0] + x / ring.length, m[1] + z / ring.length], [0, 0]);
-  const passages = f.roads
-    .filter((r) => r.pts.length === 2 && r.w === 28)
-    .sort((p, q) => p.pts[0][0] - q.pts[0][0]);
-  passages.forEach((r, i) => {
-    const [[ax, az], [bx, bz]] = r.pts,
-      cx = (ax + bx) / 2,
-      cz = (az + bz) / 2;
-    const [ox, oz] =
-      Math.hypot(ax - mid[0], az - mid[1]) > Math.hypot(bx - mid[0], bz - mid[1])
-        ? [ax - cx, az - cz]
-        : [bx - cx, bz - cz];
-    const l = Math.hypot(ox, oz);
-    const ux = ox / l,
-      uz = oz / l;
-    // Out from the face and to one side, so the arches read in depth.
-    out[i === 0 ? "yijiangmen" : "zhongshanmen"] = look(cx, cz, 7, [
-      ux * 85 - uz * 45,
-      16,
-      uz * 85 + ux * 45,
-    ]);
-  });
-  return out;
 }
 
 type Shot = { position: THREE.Vector3; target: THREE.Vector3 };
@@ -159,6 +150,8 @@ function followPose(
 
 export default function MausoleumScene({
   progress,
+  mode = "orbit",
+  stick,
   view = "overview",
   follow = false,
   onReady,
@@ -168,6 +161,8 @@ export default function MausoleumScene({
   const mountRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef(progress),
     viewRef = useRef(view),
+    modeRef = useRef(mode),
+    stickRef = useRef(stick),
     readyRef = useRef(onReady),
     followRef = useRef(follow),
     userCameraRef = useRef(onUserCamera),
@@ -178,6 +173,9 @@ export default function MausoleumScene({
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
   useEffect(() => {
     readyRef.current = onReady;
   }, [onReady]);
@@ -304,6 +302,8 @@ export default function MausoleumScene({
       lastShadowProgress = -2,
       lastShadowTime = -Infinity,
       followLimits = false;
+    let slow = 0,
+      lightened = false;
     let renderedFrames = 0,
       shadowUpdates = 0,
       settledAt = 0,
@@ -311,62 +311,98 @@ export default function MausoleumScene({
       fitHalf = 0;
     const canvas = renderer.domElement;
     const direction = new THREE.Vector3();
-    const rotation = new THREE.Euler(0, 0, 0, "YXZ");
+    // Walking: the ground is the site's own surface; within the bounds of the axis and the enclosure.
+    walkPoints();
+    const walker = new Walker();
+    if (stickRef.current) walker.stick = stickRef.current;
+    const sOf = (z: number) => Z0 - z;
+    let solid: Collision | null = null;
+    const world: World = {
+      ground(x, z, from) {
+        const g = groundY(x, sOf(z)),
+          hit = solid?.ground(x, z, from, clock.value) ?? null;
+        return hit === null ? g : Math.max(g, hit);
+      },
+      collide: (p, r) => solid?.collide(p, r, clock.value),
+      bound(p) {
+        const sv = THREE.MathUtils.clamp(sOf(p.z), -8, LM.tomb.s + 20),
+          hw = Math.max(zoneHW(sv), encHW(sv), 8) + 4;
+        p.z = Z0 - sv;
+        p.x = THREE.MathUtils.clamp(p.x, -hw, hw);
+      },
+    };
+    // A #walk=x,z,yaw link stands there instead of at the place's own spot, once.
+    // A #walk=x,z,yaw[,look] link stands there, a #walk=<place> link at that place, once.
+    let placedFrom = 1e4;
+    let walkHash = /^#walk=([\w.,-]+)$/.exec(location.hash)?.[1] ?? null;
+    const placeWalker = (v: DetailView) => {
+      const link = walkHash;
+      walkHash = null;
+      if (link && /^[-\d.,]+$/.test(link)) {
+        const [x, z, yaw = 0, look = 0] = link.split(",").map(Number);
+        placedFrom = 1e4;
+        walker.place(x, z, yaw, world, look);
+        walker.apply(camera);
+        return;
+      }
+      const at = WALK_AT[(link as DetailView) ?? v] ?? WALK_AT[v] ?? WALK_AT.overview!;
+      placedFrom = at.under ?? 1e4;
+      walker.place(at.x, Z0 - at.s, yawTo(at.x, at.s, ...at.face), world, at.look ?? 0, placedFrom);
+      walker.apply(camera);
+    };
+    let walking = false,
+      looked = false,
+      descent: { t: number; fromPos: THREE.Vector3; fromQuat: THREE.Quaternion } | null = null;
+    const eyeQuat = new THREE.Quaternion();
     let pointer: number | null = null,
       lastX = 0,
-      lastY = 0;
+      lastY = 0,
+      travel = 0;
     const press = (e: PointerEvent) => {
-      if (!P[lastView].inside || pointer !== null || e.button !== 0) return;
+      if (!walking || pointer !== null || e.button !== 0 || document.pointerLockElement) return;
       pointer = e.pointerId;
       lastX = e.clientX;
       lastY = e.clientY;
+      travel = 0;
       canvas.setPointerCapture(pointer);
     };
     const turn = (e: PointerEvent) => {
-      if (e.pointerId !== pointer || !P[lastView].inside) return;
-      rotation.setFromQuaternion(camera.quaternion);
-      rotation.y -= (e.clientX - lastX) * 0.004;
-      rotation.x = THREE.MathUtils.clamp(rotation.x - (e.clientY - lastY) * 0.004, -1.53, 1.53);
-      camera.quaternion.setFromEuler(rotation);
+      if (!walking) return;
+      if (document.pointerLockElement === canvas) {
+        walker.look(e.movementX * 0.0025, e.movementY * 0.0025);
+        looked = true;
+        return;
+      }
+      if (e.pointerId !== pointer) return;
+      const dx = e.clientX - lastX,
+        dy = e.clientY - lastY;
+      travel += Math.abs(dx) + Math.abs(dy);
+      walker.look(dx * 0.004, dy * 0.004);
       lastX = e.clientX;
       lastY = e.clientY;
-      controls.target.copy(camera.position).add(camera.getWorldDirection(direction));
-      settledAt = performance.now();
-      needsFrame = true;
+      looked = true;
     };
     const release = (e: PointerEvent) => {
-      if (pointer === e.pointerId) pointer = null;
+      if (pointer !== e.pointerId) return;
+      pointer = null;
+      // A click without a drag locks the pointer, for mouse look; Esc releases it.
+      if (travel < 4 && e.pointerType === "mouse") void canvas.requestPointerLock?.();
     };
-    const advance = (step: number) => {
-      if (!P[lastView].inside) return;
-      camera.getWorldDirection(direction);
-      direction.y = 0;
-      direction.normalize();
-      camera.position.addScaledVector(direction, step);
-      const p = camera.position;
-      if (lastView === "hallInside") {
-        p.x = THREE.MathUtils.clamp(p.x, -7.6, 7.6);
-        p.z = THREE.MathUtils.clamp(p.z, hz - 8.8, hz + 9);
-      } else {
-        const radius = Math.hypot(p.x, p.z - tz);
-        if (radius > 8.3) {
-          p.x *= 8.3 / radius;
-          p.z = tz + ((p.z - tz) * 8.3) / radius;
-        }
-      }
-      controls.target.copy(p).add(camera.getWorldDirection(direction));
-      settledAt = performance.now();
-      needsFrame = true;
+    const typing = (e: KeyboardEvent) =>
+      e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    const keyDown = (e: KeyboardEvent) => {
+      if (!walking || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      walker.keys.add(e.code);
+      if (e.code.startsWith("Arrow")) e.preventDefault();
     };
-    const walk = (e: WheelEvent) => {
-      if (!P[lastView].inside) return;
-      e.preventDefault();
-      advance(THREE.MathUtils.clamp(-e.deltaY * 0.003, -0.55, 0.55));
-    };
+    const keyUp = (e: KeyboardEvent) => walker.keys.delete(e.code);
+    const blur = () => walker.keys.clear();
     canvas.addEventListener("pointerdown", press);
     canvas.addEventListener("pointermove", turn);
-    canvas.addEventListener("lostpointercapture", release);
-    canvas.addEventListener("wheel", walk, { passive: false });
+    canvas.addEventListener("pointerup", release);
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", blur);
     const interrupt = () => {
       transition = false;
       if (followRef.current) {
@@ -388,6 +424,20 @@ export default function MausoleumScene({
         fitCenter.copy(controls.target);
         fitHalf = half;
         fitShadow(fitCenter, half);
+        needsFrame = true;
+      }
+    };
+    // Walking: shadows over the ground just ahead, refitted when the walker has gone some way.
+    const ahead = new THREE.Vector3();
+    const refitWalk = () => {
+      camera.getWorldDirection(direction);
+      direction.y = 0;
+      direction.normalize();
+      ahead.copy(walker.feet).addScaledVector(direction, 20);
+      if (fitHalf !== 45 || fitCenter.distanceTo(ahead) > 6) {
+        fitCenter.copy(ahead);
+        fitHalf = 45;
+        fitShadow(fitCenter, 45);
         needsFrame = true;
       }
     };
@@ -413,7 +463,68 @@ export default function MausoleumScene({
       const dt = Math.min(frameSeconds, 0.1);
       lastNow = now;
       clock.value = progressRef.current;
-      if (lastView !== viewRef.current) {
+      if (walking !== (modeRef.current === "walk")) {
+        walking = modeRef.current === "walk";
+        controls.enabled = !walking;
+        transition = false;
+        walker.keys.clear();
+        if (walking) {
+          lastView = viewRef.current;
+          // From the orbit the camera comes down to the walker's eyes over two seconds; into an interior it cuts.
+          const fromPos = camera.position.clone(),
+            fromQuat = camera.quaternion.clone(),
+            linked = walkHash !== null;
+          placeWalker(lastView);
+          if (!reducedMotion && !linked && !P[lastView].inside) {
+            descent = { t: 0, fromPos, fromQuat };
+            camera.position.copy(fromPos);
+            camera.quaternion.copy(fromQuat);
+          }
+        } else {
+          if (document.pointerLockElement) document.exitPointerLock();
+          descent = null;
+          // Back to the orbit: fly out to the current place (or the overview, from an interior).
+          if (P[viewRef.current].inside) lastView = "overview";
+          else lastView = viewRef.current;
+          controls.target
+            .copy(camera.position)
+            .add(camera.getWorldDirection(direction).multiplyScalar(20));
+          transition = true;
+          controls.minDistance = 1;
+          controls.maxDistance = MAX_ORBIT;
+          controls.maxPolarAngle = Math.PI * 0.86;
+        }
+        fitHalf = 0;
+        needsFrame = true;
+      }
+      if (walking) {
+        if (lastView !== viewRef.current) {
+          lastView = viewRef.current;
+          descent = null;
+          placeWalker(lastView);
+          needsFrame = true;
+        }
+        if (descent) {
+          descent.t = Math.min(1, descent.t + dt / 2);
+          const e = descent.t * descent.t * (3 - 2 * descent.t);
+          walker.apply(camera);
+          eyeQuat.copy(camera.quaternion);
+          camera.position.lerpVectors(descent.fromPos, camera.position, e);
+          camera.quaternion.slerpQuaternions(descent.fromQuat, eyeQuat, e);
+          controls.target.copy(camera.position).add(camera.getWorldDirection(direction));
+          settledAt = now;
+          needsFrame = true;
+          if (descent.t >= 1) descent = null;
+        }
+        const moved = !descent && walker.update(dt, world);
+        if (moved || looked) {
+          walker.apply(camera);
+          controls.target.copy(camera.position).add(camera.getWorldDirection(direction));
+          settledAt = now;
+          needsFrame = true;
+          looked = false;
+        }
+      } else if (lastView !== viewRef.current) {
         const from = P[lastView];
         lastView = viewRef.current;
         const to = P[lastView];
@@ -437,7 +548,7 @@ export default function MausoleumScene({
           controls.maxPolarAngle = Math.PI * 0.86;
         }
       }
-      if (transition) {
+      if (transition && !walking) {
         const preset = P[lastView],
           amount = reducedMotion ? 1 : 1 - Math.exp(-dt * 3.2);
         camera.position.lerp(preset.position, amount);
@@ -448,7 +559,7 @@ export default function MausoleumScene({
         }
       }
       let followed = false;
-      if (followRef.current && !P[lastView].inside) {
+      if (!walking && followRef.current && !P[lastView].inside) {
         if (!followLimits) {
           // The follow poses include low, steep angles that the default orbit limits would clamp.
           followLimits = true;
@@ -473,7 +584,8 @@ export default function MausoleumScene({
         controls.maxPolarAngle = Math.max(Math.PI * 0.52, offset.angleTo(camera.up) + 0.02);
       }
       const cameraChanged = (controls.enabled && controls.update()) || followed;
-      if (cameraChanged || transition) settledAt = now;
+      if (walking) refitWalk();
+      else if (cameraChanged || transition) settledAt = now;
       else if (now - settledAt > 180 && now - settledAt < 400) refit();
       const hIn = inHall(camera.position),
         tIn = inTomb(camera.position);
@@ -512,11 +624,9 @@ export default function MausoleumScene({
           shadowUpdates++;
         }
         // Keep depth precision for close detail while the far plane sits kilometres away.
-        const near = THREE.MathUtils.clamp(
-          camera.position.distanceTo(controls.target) * 0.008,
-          0.3,
-          4,
-        );
+        const near = walking
+          ? 0.15
+          : THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.008, 0.3, 4);
         if (Math.abs(near - camera.near) > 0.01) {
           camera.near = near;
           camera.updateProjectionMatrix();
@@ -529,6 +639,18 @@ export default function MausoleumScene({
       frames++;
       elapsed += frameSeconds;
       if (elapsed > 0.6) {
+        // Walking renders every frame it moves: if that stays slow, drop to a lighter setting once.
+        const fps = frames / elapsed;
+        slow = walking && renderedFrames / elapsed > 20 && fps < 40 ? slow + 1 : 0;
+        if (slow >= 5 && !lightened) {
+          lightened = true;
+          renderer.setPixelRatio(1);
+          key.shadow.mapSize.set(2048, 2048);
+          key.shadow.map?.dispose();
+          key.shadow.map = null;
+          resize();
+          renderer.shadowMap.needsUpdate = true;
+        }
         mount.dataset.renderStats = JSON.stringify({
           calls: renderer.info.render.calls,
           triangles: renderer.info.render.triangles,
@@ -568,7 +690,6 @@ export default function MausoleumScene({
       if (cancelled) return;
       await loadRegion(import.meta.env.BASE_URL);
       if (cancelled) return;
-      Object.assign(P, regionPresets());
       materialKit = createHeritageMaterials(renderer);
       let imagesDone = () => {};
       const imagesLoaded = new Promise<void>((r) => (imagesDone = r));
@@ -585,7 +706,9 @@ export default function MausoleumScene({
       );
       const materials = { ...materialKit.materials, ...textKit.materials };
       builder = new HeritageBuilder(materials, clock);
+      const sink: CollisionSink = { pos: [], ready: [] };
       for (let i = 0; i < BUILD_STEPS.length; i++) {
+        builder.collect = i >= FIRST_SOLID ? sink : null;
         BUILD_STEPS[i](builder);
         parts.build = (i + 1) / BUILD_STEPS.length;
         report();
@@ -602,12 +725,25 @@ export default function MausoleumScene({
         });
         if (cancelled) return;
         statueBuilder = new HeritageBuilder(materials, clock);
+        statueBuilder.collect = sink;
         placeStatues(statueBuilder, geos);
         statueBuilder.finish(scene);
       } catch (e) {
         console.warn("statues failed", e);
       }
       parts.statues = 1;
+      builder.collect = null;
+      if (statueBuilder) statueBuilder.collect = null;
+      solid = new Collision(sink);
+      sink.pos = [];
+      sink.ready = [];
+      // A walker placed before the collision was ready stood on the bare site: lift it onto what is there.
+      if (walking) {
+        const f = walker.feet;
+        f.y = world.ground(f.x, f.z, placedFrom);
+        walker.apply(camera);
+        needsFrame = true;
+      }
       await imagesLoaded;
       if (cancelled) return;
       parts.textures = 1;
@@ -623,11 +759,13 @@ export default function MausoleumScene({
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.removeEventListener("start", interrupt);
-      renderer.domElement.removeEventListener("wheel", walk);
       controls.dispose();
       canvas.removeEventListener("pointerdown", press);
       canvas.removeEventListener("pointermove", turn);
-      canvas.removeEventListener("lostpointercapture", release);
+      canvas.removeEventListener("pointerup", release);
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", blur);
       cancelled = true;
       statueBuilder?.dispose();
       builder?.dispose();

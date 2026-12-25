@@ -20,7 +20,9 @@ The mausoleum climbs its axis in 392 steps and ten platforms:
 
 ## About this work
 
-The page animates this construction. You can watch the buildings rise in the order of the three contracts, scrub the timeline, and pick a place from the menu: views of the mausoleum (the whole site, the archway, the gate, the stele pavilion, the long stairway, the hall), the park from above, the view over the city and the two city gates. You can also walk into the hall to see the seated statue, and on into the tomb chamber to see the recumbent figure.
+The page animates this construction. On the first visit it opens with the build, the buildings rising in the order of the three contracts (you can skip it); then you stand before the archway and walk, in first person: up the steps, through the gate and past the stele pavilion to the hall and its seated statue, and on into the tomb chamber to the recumbent figure. While walking you can still play or scrub the timeline and watch the buildings rise round you. The 步行 button switches to the view from above, and the place menu goes straight to any part of the mausoleum. 明孝陵, 靈谷寺 and the city are only backdrop: from the hall terrace you can look out over them.
+
+Controls: on a computer, WASD or the arrow keys to move, drag to look (click to lock the pointer, Esc to release), Shift to walk faster; on a phone, the stick at the lower left to move and a drag to look.
 
 ![Inside the hall](docs/images/hall-interior.jpg)
 

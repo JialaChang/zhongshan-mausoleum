@@ -11,6 +11,9 @@ export { LM, zOf };
 const K3 = 0.55;
 
 /** Build steps, so a caller can yield to the browser between them and report real progress. */
+/** BUILD_STEPS from this one on build the mausoleum itself, which the walker collides with; the ones before
+ * are its setting. */
+export const FIRST_SOLID = 4;
 export const BUILD_STEPS: ((b: HeritageBuilder) => void)[] = [
   landscape,
   city,

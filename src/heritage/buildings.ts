@@ -37,7 +37,7 @@ function latticeDoor(
   mat = "tex:lattice",
   solid = 0,
 ) {
-  // solid>0: the lower part is a pair of dark studded bronze leaves, lattice only above that height.
+  // solid>0: below that height a pair of dark studded bronze leaves, standing open; lattice only above it.
   const sh = new THREE.Shape(),
     cut = solid,
     rr = r - 0.04;
@@ -63,21 +63,51 @@ function latticeDoor(
   });
   g.dispose();
   back.dispose();
+  // A dark frame gives the lattice depth: a transom at the top of the leaves and a band round the arch.
+  const ring: Point[] = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = (Math.PI * i) / 16;
+    ring.push(P(x + rr * Math.cos(t), hs + rr * Math.sin(t), v - 0.015));
+  }
+  b.tube(ring, 0.07, "blackMarble", start, { duration: 0.01, lift: 0.3, shade: 0.6 }, 24, 6);
+  for (const sg of [-1, 1])
+    b.box([0.12, hs - cut, 0.16], P(x + sg * rr, (hs + cut) / 2, v - 0.015), "blackMarble", start, {
+      r: [0, a, 0],
+      duration: 0.01,
+      lift: 0.3,
+      shade: 0.6,
+    });
   if (cut > 0) {
-    const leaf = b.geo(`leaf:${rr}/${cut}`, () => new THREE.PlaneGeometry(2 * rr, cut));
-    b.add(leaf, "tex:doorLeaf", start, {
-      p: P(x, cut / 2, v + 0.005),
+    b.box([2 * rr + 0.1, 0.2, 0.24], P(x, cut + 0.05, v - 0.015), "blackMarble", start, {
       r: [0, a, 0],
       duration: 0.01,
       lift: 0.3,
+      shade: 0.55,
     });
-    b.add(flip(leaf.clone()), "tex:doorLeaf", start, {
-      p: P(x, cut / 2, v - 0.035),
-      r: [0, a, 0],
-      duration: 0.01,
-      lift: 0.3,
-      shade: 0.8,
-    });
+    // The two leaves stand open, swung in against the reveals, so the doorway can be walked through: each a
+    // 9 cm dark slab, the studded bronze face on both sides.
+    const w = rr - 0.06,
+      th = 0.09;
+    const leaf = b.geo(`leaf:${w}/${cut}`, () => new THREE.PlaneGeometry(w, cut));
+    for (const sg of [-1, 1]) {
+      const lx = x + sg * (rr - 0.04 - th / 2),
+        lv = v - 0.03 - w / 2,
+        ra = a - (sg * Math.PI) / 2;
+      b.box([w, cut, th], P(lx, cut / 2, lv), "blackMarble", start, {
+        r: [0, ra, 0],
+        duration: 0.01,
+        lift: 0.3,
+        shade: 0.6,
+      });
+      for (const side of [-1, 1])
+        b.add(side > 0 ? leaf : flip(leaf.clone()), "tex:doorLeaf", start, {
+          p: P(lx - sg * side * (th / 2 + 0.003), cut / 2, lv),
+          r: [0, ra, 0],
+          duration: 0.01,
+          lift: 0.3,
+          shade: side > 0 ? 0.9 : 0.75,
+        });
+    }
   }
 }
 
@@ -117,6 +147,11 @@ export function hall(b: HeritageBuilder) {
           shade: 0.97,
         });
     }
+  // One step up from the terrace to the hall's 0.6 m plinth, across the front between the bastions.
+  slab(b, [17.6, 0.3, 0.8], W(0, -0.45, 13.2), "granite", t0 - 0.008, {
+    duration: 0.012,
+    shade: 0.93,
+  });
   const front: Opening[] = [
     { x: 0, r: 1.8, spring: 7 },
     { x: -5.5, r: 1.5, spring: 7 },
@@ -765,7 +800,8 @@ export function gate(b: HeritageBuilder) {
       start: t + 0.055,
     });
   const P0 = F(0);
-  for (const o of ops) latticeDoor(b, P0, 0, o.x, o.r, o.spring * 0.6, 3.9, t + 0.09);
+  for (const o of ops)
+    latticeDoor(b, P0, 0, o.x, o.r, o.spring * 0.6, 3.9, t + 0.09, "tex:lattice", 2.6);
   b.box([8.2, 2.5, 0.5], P0(0, 8.4, 4.65), "granite", t + 0.09, { shade: 0.97 });
   for (const [bw, bh, x, y] of [
     [6.9, 0.14, 0, 9.58],
@@ -798,6 +834,8 @@ export function pavilion(b: HeritageBuilder) {
     step = 0.0032;
   const F = (a: number) => frame(0, cz, a, cy);
   slab(b, [13.6, 0.5, 13.6], [0, cy - 0.25, cz], "granite", t - 0.004, { shade: 0.94 });
+  // A step all round, up to the 0.5 m platform.
+  slab(b, [14.4, 0.25, 14.4], [0, cy - 0.375, cz], "granite", t - 0.004, { shade: 0.9 });
   for (const a of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
     const P = F(a),
       side = Math.abs(Math.sin(a)) > 0.5,

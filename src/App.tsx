@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import MausoleumScene from "./MausoleumScene";
-import { PLACE_GROUPS, PLACE_LABEL, type DetailView } from "./places";
+import MausoleumScene, { type Mode } from "./MausoleumScene";
+import { INTERIOR, PLACE_GROUPS, PLACE_LABEL, WALKABLE, type DetailView } from "./places";
 import Loader from "./ui/Loader";
+import Joystick from "./ui/Joystick";
 import { DURATION, MARKS, STAGES, YEAR_TICKS, progressAt, timeAt } from "./heritage/timeline";
 
 /** Closes the place menu on a press outside it or on Escape. */
@@ -23,17 +24,41 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
   }, [ref, open, close]);
 }
 
-// A #cam=... link frames a fixed spot; show it finished and leave the camera where the link put it.
-const camLink = /^#cam=/.test(location.hash);
+// A #cam=... link frames a fixed spot, a #walk=... link stands there on foot; both show the site finished.
+const camLink = /^#cam=/.test(location.hash),
+  walkLink = /^#walk=/.test(location.hash),
+  fixed = camLink || walkLink;
+/** The construction plays as an intro on the first visit only; later visits start on foot. */
+const INTRO_KEY = "zsl-intro-seen";
+const seen = (() => {
+  try {
+    return localStorage.getItem(INTRO_KEY) !== null;
+  } catch {
+    return false;
+  }
+})();
+const intro0 = !fixed && !seen;
+const coarse = window.matchMedia("(pointer: coarse)").matches;
+const markSeen = () => {
+  try {
+    localStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    /* private mode: the intro plays again next time */
+  }
+};
 
 export default function App() {
-  const [progress, setProgress] = useState(camLink ? 1 : 0),
-    [playing, setPlaying] = useState(!camLink);
+  const [progress, setProgress] = useState(intro0 ? 0 : 1),
+    [playing, setPlaying] = useState(intro0),
+    [intro, setIntro] = useState(intro0),
+    [mode, setMode] = useState<Mode>(camLink || intro0 ? "orbit" : "walk"),
+    [hint, setHint] = useState(false);
   const [ready, setReady] = useState(false),
     [loaded, setLoaded] = useState(0),
     [view, setView] = useState<DetailView>("overview"),
-    [follow, setFollow] = useState(!camLink);
-  const started = useRef(0);
+    [follow, setFollow] = useState(intro0);
+  const started = useRef(0),
+    stick = useRef({ x: 0, y: 0 });
   const [menu, setMenu] = useState(false),
     menuRef = useRef<HTMLDivElement>(null),
     closeMenu = useCallback(() => setMenu(false), []);
@@ -49,18 +74,46 @@ export default function App() {
       const elapsed = (now - started.current) / 1000;
       const next = elapsed >= DURATION ? 1 : progressAt(elapsed);
       setProgress(next);
-      if (next === 1) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
+      if (next === 1) {
+        setPlaying(false);
+        setIntro((was) => {
+          if (was) endIntro();
+          return false;
+        });
+      } else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [ready, playing]);
+  // The intro ends, played through or skipped: come down to the archway on foot.
+  const endIntro = useCallback(() => {
+    markSeen();
+    setFollow(false);
+    setView("overview");
+    setMode("walk");
+  }, []);
+  // The first time on foot, a line on how to move.
+  const hinted = useRef(false);
+  useEffect(() => {
+    if (!ready || mode !== "walk" || hinted.current) return;
+    hinted.current = true;
+    setHint(true);
+    const t = setTimeout(() => setHint(false), 6000);
+    return () => clearTimeout(t);
+  }, [ready, mode]);
+  const skip = () => {
+    setIntro(false);
+    seek(1);
+    setPlaying(false);
+    endIntro();
+  };
   const seek = useCallback((p: number) => {
     const next = Math.max(0, Math.min(1, p));
     started.current = performance.now() - timeAt(next) * 1000;
     setProgress(next);
   }, []);
   const replay = () => {
+    setMode("orbit");
     setView("overview");
     setFollow(true);
     seek(0);
@@ -71,12 +124,36 @@ export default function App() {
     setPlaying(progress === 1 || !playing);
   };
   const toggleFollow = () => {
-    if (!follow) setView("overview");
+    if (!follow) {
+      setMode("orbit");
+      setView("overview");
+    }
     setFollow(!follow);
   };
+  // Taking the camera during the intro ends it there.
+  const leaveIntro = () => {
+    if (!intro) return;
+    setIntro(false);
+    markSeen();
+  };
+  const toggleMode = () => {
+    leaveIntro();
+    setFollow(false);
+    if (mode === "walk") {
+      setMode("orbit");
+      if (INTERIOR.has(view)) setView("overview");
+    } else {
+      setMode("walk");
+      if (!WALKABLE.has(view)) setView("overview");
+    }
+  };
   const detail = (v: DetailView) => {
+    leaveIntro();
     setView(v);
     setFollow(false);
+    // Interiors are walked into; places off the mausoleum are seen from the orbit.
+    if (INTERIOR.has(v)) setMode("walk");
+    else if (!WALKABLE.has(v)) setMode("orbit");
     if (v !== "overview") {
       seek(1);
       setPlaying(false);
@@ -89,12 +166,27 @@ export default function App() {
         <section className="stage">
           <MausoleumScene
             progress={progress}
+            mode={mode}
+            stick={stick.current}
             view={view}
             follow={follow}
             onReady={onReady}
             onUserCamera={() => setFollow(false)}
             onLoadProgress={setLoaded}
           />
+          {intro && ready && (
+            <button className="skip" onClick={skip}>
+              跳過
+            </button>
+          )}
+          {hint && (
+            <p className="walk-hint" role="status">
+              {coarse
+                ? "左下搖桿移動・右側拖曳轉頭"
+                : "WASD 移動・拖曳轉頭・點一下鎖定滑鼠・Shift 快走"}
+            </p>
+          )}
+          {coarse && mode === "walk" && ready && <Joystick value={stick.current} />}
           <div className="places" ref={menuRef}>
             {menu && (
               <nav className="places-panel" aria-label="地點">
@@ -186,6 +278,14 @@ export default function App() {
           </button>
           <button className="follow" disabled={!ready} aria-pressed={follow} onClick={toggleFollow}>
             隨工鏡頭
+          </button>
+          <button
+            className="follow"
+            disabled={!ready}
+            aria-pressed={mode === "walk"}
+            onClick={toggleMode}
+          >
+            步行
           </button>
           <div className="timeline">
             <div className="rule">

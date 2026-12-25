@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SOFT, type CollisionSink } from "../collision";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export type Point = [number, number, number];
@@ -48,6 +49,9 @@ export class HeritageBuilder {
   private depths: THREE.MeshDepthMaterial[] = [];
   pieces = 0;
   private rescale: { origin: number; k: number } | null = null;
+  /** While set, solid pieces are also copied here (world positions, and per triangle the progress at which it
+   * is finished), for the walker's collision. */
+  collect: CollisionSink | null = null;
   private instanced: {
     geo: THREE.BufferGeometry;
     material: string;
@@ -104,6 +108,11 @@ export class HeritageBuilder {
       color[i * 3 + 2] = tint[2] * k * (own ? own.getZ(i) : 1);
     }
     g.setAttribute("aBuild", new THREE.BufferAttribute(schedule, 3));
+    if (this.collect && !SOFT.has(material)) {
+      const pos = g.getAttribute("position");
+      for (let i = 0; i < n; i++) this.collect.pos.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      for (let i = 0; i < n / 3; i++) this.collect.ready.push(st + du);
+    }
     g.setAttribute("color", new THREE.BufferAttribute(color, 3));
     if (!g.getAttribute("uv"))
       g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));

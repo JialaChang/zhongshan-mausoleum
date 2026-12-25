@@ -1,4 +1,4 @@
-/** The places the menu offers, grouped by area. The first group is the mausoleum itself. */
+/** The places the menu offers, grouped by area: only the mausoleum; the park and the city are its backdrop. */
 export const PLACE_GROUPS = [
   {
     name: "中山陵",
@@ -13,23 +13,14 @@ export const PLACE_GROUPS = [
       ["tomb", "墓室"],
     ],
   },
-  {
-    name: "遠眺",
-    places: [
-      ["park", "陵園全景"],
-      ["cityview", "眺望城區"],
-    ],
-  },
-  {
-    name: "城垣",
-    places: [
-      ["zhongshanmen", "中山門"],
-      ["yijiangmen", "挹江門"],
-    ],
-  },
 ] as const;
 
 export type DetailView = (typeof PLACE_GROUPS)[number]["places"][number][0];
 export const PLACE_LABEL = Object.fromEntries(
   PLACE_GROUPS.flatMap((g) => g.places.map(([id, label]) => [id, label])),
 ) as Record<DetailView, string>;
+
+/** The mausoleum's places can be walked to; the others are seen from the orbiting camera. */
+export const WALKABLE = new Set<DetailView>(PLACE_GROUPS[0].places.map(([id]) => id));
+/** Interiors are only walked into. */
+export const INTERIOR = new Set<DetailView>(["hallInside", "tomb"]);

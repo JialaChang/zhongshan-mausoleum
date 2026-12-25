@@ -50,3 +50,7 @@
 - 美齡宮：一九三一至三四年，主體三層，綠琉璃瓦（據[環球網](https://world.huanqiu.com/article/9CaKrnJRhFp)）。
 - 明孝陵：大金門、四方城與明樓在一八五三年後屋頂已毀，只存牆身；方城約七十五乘三十一公尺、高十六公尺，明樓約三十九乘十八公尺，皆為推估；明樓屋頂毀於太平天國戰火、只存紅牆，以及寶城的範圍，據[揚子晚報](https://news.sina.cn/sa/2008-06-16/detail-ikkntian0694122.d.html)與[新華網](https://news.sina.cn/sa/2003-03-12/detail-ikkntiak7247538.d.html)報導；寶城的走向依地圖。神道石像生的數目與排列依記載，各像大小推估。
 - 流徽湖在高程資料中沒有湖面，因此從缺。
+
+## 程式庫
+
+步行的碰撞與地面判定使用 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)（Garrett Johnson，MIT 授權）。
